@@ -1,0 +1,106 @@
+/* Helios HUD: tokens and parts shared by the samples. Palette = data-palette on <html>. */
+@font-face { font-family: "Space Grotesk"; font-weight: 400 500; src: url(fonts/SpaceGrotesk-Medium.ttf); font-display: swap; }
+@font-face { font-family: "Space Grotesk"; font-weight: 600 700; src: url(fonts/SpaceGrotesk-Bold.ttf); font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; src: url(fonts/IBMPlexMono-Regular.ttf); font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 600; src: url(fonts/IBMPlexMono-SemiBold.ttf); font-display: swap; }
+
+:root {
+  --bg: #06090e; --surface: #0b1017; --focus: #0f1723; --muted: #080c12;
+  --fg: #eef4fb; --fg2: #aebed0; --fg3: #7c8da3; --invert: #05080d;
+  --border: #192330; --strong: #2d3f56; --accent: #38e8ff; --tension: #ff4d3d; --inflow: #7aa8ff;
+  --grid: 162, 194, 230; --edge: #1a2433; --r: 2px;
+}
+:root[data-palette="elite"] {
+  --bg: #080705; --surface: #120f0b; --focus: #1b160f; --muted: #0d0b08;
+  --fg: #f6f0e6; --fg2: #c9bca7; --fg3: #988971; --invert: #080705;
+  --border: #282016; --strong: #4d3d28; --accent: #ff9e1b; --tension: #ff453a; --inflow: #f5d08a;
+  --grid: 222, 194, 150; --edge: #261f15; --r: 1px;
+}
+:root[data-palette="nasa"] {
+  --bg: #0b0c0f; --surface: #14161b; --focus: #1b1e25; --muted: #0f1115;
+  --fg: #f7f7f3; --fg2: #b7bdc6; --fg3: #8a919b; --invert: #0b0c0f;
+  --border: #252932; --strong: #444b59; --accent: #ff4f1f; --tension: #e5b94e; --inflow: #cfd6e0;
+  --grid: 205, 210, 220; --edge: #21252d; --r: 4px;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--bg); color-scheme: dark; }
+body { margin: 0; color: var(--fg); font: 500 14px/20px "Space Grotesk", "Segoe UI", sans-serif; }
+h1, h2, p, ol, ul, dl, dd { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+h1 { font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -0.02em; }
+h2 { font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
+a { color: inherit; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
+[hidden] { display: none !important; }
+
+.mono { font: 400 12px/18px "IBM Plex Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
+.cap { font: 600 11px/16px "IBM Plex Mono", Consolas, monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg3); }
+/* Text straight on the grid: the dots stop where the words are. */
+.clear { width: fit-content; background: var(--bg); box-shadow: 0 0 0 6px var(--bg); }
+.dim { color: var(--fg3); }
+.soft { color: var(--fg2); }
+.hot { color: var(--accent); }
+.bad { color: var(--tension); }
+
+/* Shell: header strip, body on the dot grid, footer strip, brackets on the outline. */
+.app { position: relative; min-height: 100vh; display: grid; grid-template-rows: auto 1fr auto; border: 1px solid var(--strong); }
+.app > .corner { position: absolute; z-index: 5; width: 12px; height: 12px; pointer-events: none; border: 0 solid var(--accent); }
+.corner:nth-of-type(1) { left: -1px; top: -1px; border-width: 1px 0 0 1px; }
+.corner:nth-of-type(2) { right: -1px; top: -1px; border-width: 1px 1px 0 0; }
+.corner:nth-of-type(3) { left: -1px; bottom: -1px; border-width: 0 0 1px 1px; }
+.corner:nth-of-type(4) { right: -1px; bottom: -1px; border-width: 0 1px 1px 0; }
+.strip { display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 0 16px; background: var(--muted); position: relative; z-index: 2; }
+header.strip { border-bottom: 1px solid var(--border); }
+footer.strip { border-top: 1px solid var(--border); flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; font: 600 13px/18px "IBM Plex Mono", Consolas, monospace; letter-spacing: 0.12em; text-transform: uppercase; }
+.brand::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.push { margin-left: auto; }
+main { position: relative; min-width: 0; }
+canvas.field { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+main > :not(canvas.field) { position: relative; }
+
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); min-width: 0; }
+.panel > .top { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 0 14px; background: var(--muted); border-bottom: 1px solid var(--border); }
+.pill { display: inline-block; padding: 1px 7px; border: 1px solid var(--strong); border-radius: var(--r); background: var(--surface); font: 400 12px/18px "IBM Plex Mono", Consolas, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill.bad { border-color: var(--tension); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 16px; background: var(--surface); border: 1px solid var(--strong); border-radius: var(--r); font: 600 12px/18px "IBM Plex Mono", Consolas, monospace; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.btn:hover { border-color: var(--accent); }
+.btn:active { background: var(--focus); }
+.btn.main { background: var(--accent); border-color: var(--accent); color: var(--invert); }
+.btn.main:hover { background: var(--fg); border-color: var(--fg); }
+.btn:disabled, .btn.main:disabled { background: var(--surface); border-color: var(--border); color: var(--fg3); cursor: default; }
+
+.choice { display: inline-flex; border: 1px solid var(--strong); border-radius: var(--r); background: var(--surface); }
+.choice button { min-height: 30px; padding: 0 12px; border: 0; background: none; color: var(--fg2); font: 400 12px/18px "IBM Plex Mono", Consolas, monospace; cursor: pointer; }
+.choice button + button { border-left: 1px solid var(--border); }
+.choice button:hover { color: var(--fg); }
+.choice button[aria-pressed="true"] { color: var(--invert); background: var(--accent); }
+
+/* Meter: 1 px bars, lit up to --v (0-1), white head. */
+.meter { --v: 0; display: block; position: relative; height: 13px; background: var(--muted); border: 1px solid var(--border); border-radius: var(--r); }
+.meter::before, .meter::after { content: ""; position: absolute; left: 4px; top: 2px; bottom: 2px; background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 3px); }
+.meter::before { right: 4px; color: var(--strong); }
+.meter::after { width: calc((100% - 8px) * var(--v)); color: var(--accent); background-color: var(--muted); border-right: 1px solid var(--fg); }
+.meter.bad::after { color: var(--tension); }
+
+.steps { display: flex; gap: 2px; height: 2px; }
+.steps i { flex: 1; background: var(--strong); }
+.steps i.on { background: var(--accent); }
+.steps i.now { background: var(--accent); opacity: 0.5; }
+
+.glyph { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.25; }
+.glyph .dot { fill: currentColor; stroke: none; }
+.glyph .turn { transform-origin: 6px 6px; animation: turn 2s linear infinite; stroke: var(--fg); }
+@keyframes turn { to { transform: rotate(360deg); } }
+.print-rest { visibility: hidden; }
+.print-head { color: var(--accent); }
+
+@media (max-width: 720px) {
+  .btn, .choice button { min-height: 44px; }
+  .strip { padding: 0 12px; gap: 12px; }
+  footer.strip { padding-block: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .glyph .turn { animation: none; } }

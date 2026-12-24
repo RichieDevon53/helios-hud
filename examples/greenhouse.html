@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" data-palette="oblivion">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Greenhouse</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="helios.css">
+<style>
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px; display: grid; gap: 24px; }
+.chart h1 { font-size: 18px; line-height: 44px; }
+#plot { display: block; width: 100%; height: 300px; touch-action: pan-y; cursor: crosshair; }
+.water { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px; border-top: 1px solid var(--border); }
+#valve { min-width: 148px; }
+.beds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.beds button { text-align: left; padding: 12px 14px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); cursor: pointer; }
+.beds button:hover { border-color: var(--strong); background: var(--focus); }
+.beds button[aria-pressed="true"] { border-color: var(--accent); background: var(--focus); }
+.beds .dry { border-color: color-mix(in srgb, var(--tension) 48%, var(--surface)); }
+.beds .dry[aria-pressed="true"] { border-color: var(--tension); }
+.beds .row { display: flex; justify-content: space-between; gap: 8px; }
+.beds .meter { margin: 8px 0; }
+@media (max-width: 720px) { .wrap { padding: 12px; gap: 12px; } .beds { grid-template-columns: repeat(2, minmax(0, 1fr)); } .water { flex-direction: column; align-items: stretch; } #plot { height: 220px; } }
+@media (max-width: 420px) { .beds { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div class="app">
+<i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i>
+<header class="strip"><span class="brand">Greenhouse</span><a class="mono soft" href="index.html">All samples</a><span class="push"><span class="pill" id="sum" role="status"></span></span></header>
+<main>
+<canvas class="field" aria-hidden="true"></canvas>
+<div class="wrap">
+  <section class="panel chart" aria-label="Soil moisture today">
+    <div class="top"><h1 id="name"></h1><span class="mono push" id="read"></span></div>
+    <canvas id="plot" tabindex="0" role="img" aria-label="Soil moisture over the last 24 hours. Use the arrow keys to read values."></canvas>
+    <div class="water">
+      <div><p id="advice"></p><p class="mono dim" id="last"></p></div>
+      <button class="btn main" id="valve"></button>
+    </div>
+  </section>
+  <section class="beds" aria-label="Beds" id="beds"></section>
+</div>
+</main>
+<footer class="strip"><span class="mono dim">Sample data</span><div class="push" data-palettes></div></footer>
+</div>
+<script src="helios.js"></script>
+<script>
+const H = Helios, $ = (id) => document.getElementById(id), N = 97;
+// Moisture falls faster around noon and jumps when the bed was watered (hour, amount).
+const make = (name, low, start, dry, wet) => { const v = [start]; for (let i = 1; i < N; i++) { const hr = (i / 4) % 24, sun = Math.max(0, Math.sin((hr - 6) / 12 * Math.PI)); let x = v[i - 1] - dry * (0.35 + sun) + Math.sin(i * 1.7) * 0.12; if (wet && Math.abs(hr - wet[0]) < 0.5 && i / 4 < 24) x += wet[1] / 4; v.push(x); } return { name, low, v, open: false, wet: wet ? wet[0] : null }; };
+const beds = [make("Basil", 40, 62, 0.40), make("Tomato", 45, 66, 0.34, [6, 22]), make("Lettuce", 50, 71, 0.22, [7, 12]), make("Strawberry", 42, 60, 0.21, [18, 10]), make("Rosemary", 22, 44, 0.14), make("Chili", 38, 64, 0.23)];
+let sel = 0, cur = null;
+const val = (b) => b.v[N - 1], dry = (b) => val(b) < b.low, hour = (i) => { const m = i * 15; return String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+$("beds").innerHTML = beds.map((b) => '<button type="button"><span class="row"><b>' + b.name + '</b><span class="mono v"></span></span><span class="meter"></span><span class="mono dim s"></span></button>').join("");
+const cards = [...$("beds").children];
+cards.forEach((c, i) => { c.onclick = () => { sel = i; cur = null; shift = 0; draw(); H.print($("name"), 0, 170); }; });
+let shift = 0;
+function draw() {
+  beds.forEach((b, i) => { const c = cards[i]; c.className = dry(b) ? "dry" : ""; c.setAttribute("aria-pressed", String(i === sel)); c.querySelector(".v").textContent = Math.round(val(b)) + "%"; const m = c.querySelector(".meter"); m.className = "meter" + (dry(b) ? " bad" : ""); m.style.setProperty("--v", H.clamp(val(b) / 100)); const s = c.querySelector(".s"); s.textContent = b.open ? "valve open" : dry(b) ? "below " + b.low + "%" : "above " + b.low + "%"; s.className = "mono s " + (b.open ? "hot" : dry(b) ? "bad" : "dim"); });
+  const b = beds[sel], n = beds.filter(dry).length;
+  $("name").textContent = b.name; $("advice").textContent = b.open ? "Watering. It stops by itself at " + (b.low + 25) + "%." : dry(b) ? "Below its limit of " + b.low + "%. Water it now." : "Moist enough. No water needed yet.";
+  $("last").textContent = b.wet === null ? "Not watered in the last 24 h" : b.wet === "now" ? "Watered just now" : "Last watered at " + String(b.wet).padStart(2, "0") + ":00";
+  $("valve").textContent = b.open ? "Close valve" : "Open valve"; $("valve").className = "btn" + (dry(b) || b.open ? " main" : "");
+  $("sum").textContent = n ? n + (n === 1 ? " bed dry" : " beds dry") : "All beds fine"; $("sum").className = "pill" + (n ? " bad" : "");
+  H.wake();
+}
+$("valve").onclick = () => { beds[sel].open = !beds[sel].open; if (beds[sel].open) beds[sel].wet = "now"; draw(); };
+const plot = $("plot"), at = (x) => Math.round(H.clamp((x - 40) / (plot.clientWidth - 56)) * (N - 1));
+plot.addEventListener("pointermove", (e) => { cur = at(e.clientX - plot.getBoundingClientRect().left); H.wake(); });
+plot.addEventListener("pointerleave", () => { cur = null; H.wake(); }); plot.addEventListener("blur", () => { cur = null; H.wake(); });
+plot.addEventListener("keydown", (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); cur = H.clamp((cur === null ? N - 1 : cur) + d, 0, N - 1); H.wake(); } });
+new ResizeObserver(() => H.wake()).observe(plot);
+let y = beds[0].v.slice(), acc = 0;
+H.loop((dt) => {
+  let busy = false, tick = false; acc += dt;
+  if (acc > 0.12) { acc = 0; tick = true; }
+  for (const b of beds) if (b.open) { busy = true; if (tick) { b.v[N - 1] = Math.min(b.low + 25, val(b) + 0.8); if (val(b) >= b.low + 25) b.open = false; } }
+  if (busy && tick) draw();
+  const b = beds[sel]; for (let i = 0; i < N; i++) { y[i] = H.near(H.ease(y[i], b.v[i], 11.5, dt), b.v[i], 0.05); if (y[i] !== b.v[i]) busy = true; }
+  const { g, w, h } = H.fit(plot); if (!w) return false;
+  const X = (i) => 40 + i / (N - 1) * (w - 56), Y = (v) => h - 28 - H.clamp(v / 100) * (h - 44), hot = H.color(dry(b) ? "tension" : "accent");
+  g.font = '11px "IBM Plex Mono", monospace'; g.textBaseline = "middle";
+  for (const v of [0, 25, 50, 75, 100]) { g.fillStyle = H.color("border"); g.fillRect(40, Math.round(Y(v)), w - 56, 1); g.fillStyle = H.color("fg3"); g.textAlign = "right"; g.fillText(v, 32, Y(v)); }
+  g.textAlign = "center"; for (const i of [0, 24, 48, 72, 96]) { g.textAlign = i === 96 ? "right" : i ? "center" : "left"; g.fillText(i === 96 ? "now" : hour(i), i === 96 ? w - 14 : X(i), h - 10); }
+  g.fillStyle = H.color("fg3"); for (let x = 40; x < w - 16; x += 6) g.fillRect(x, Math.round(Y(b.low)), 2, 1);
+  g.textAlign = "left"; g.fillText("limit " + b.low + "%", 46, Y(b.low) + 10);
+  g.strokeStyle = hot; g.lineWidth = 1.6; g.beginPath(); y.forEach((v, i) => (i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v)))); g.stroke();
+  const c = cur === null ? N - 1 : cur; if (cur !== null) { g.fillStyle = H.color("strong"); g.fillRect(Math.round(X(c)), 16, 1, h - 44); }
+  g.fillStyle = H.color("fg"); g.beginPath(); g.arc(X(c), Y(y[c]), 3, 0, 7); g.fill();
+  $("read").textContent = (c === N - 1 ? "now" : hour(c)) + "  " + Math.round(b.v[c]) + "%";
+  return busy;
+});
+H.onPalette(() => H.wake()); draw(); document.fonts.ready.then(() => H.wake());
+</script>
+</body>
+</html>

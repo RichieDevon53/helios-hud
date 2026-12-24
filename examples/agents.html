@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en" data-palette="oblivion">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent deck</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="helios.css">
+<style>
+.deck { display: grid; grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); gap: 24px; padding: 24px; max-width: 1280px; margin: 0 auto; }
+.left { position: relative; padding-left: 30px; }
+#wires { position: absolute; left: -8px; top: -24px; width: 38px; height: calc(100% + 24px); }
+#list button { display: block; width: 100%; padding: 0; text-align: left; cursor: pointer; border: 1px solid var(--border); border-radius: var(--r); background: color-mix(in srgb, var(--focus) calc(var(--a, 0) * 100%), var(--surface)); }
+#list .open, #list [aria-current="true"] { border-color: var(--accent); }
+#list .wait, #list .fail { --accent: var(--tension); }
+#list .wait { border-color: color-mix(in srgb, var(--tension) 48%, var(--surface)); }
+#list .wait.open, #list .wait[aria-current="true"] { border-color: var(--tension); }
+.head { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; padding: 9px 12px 0; height: 54px; }
+.head .glyph { margin-top: 3px; color: var(--accent); }
+.idle .head .glyph { color: var(--fg3); }
+.head b, .head .line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.head b { font-weight: 500; }
+.head .line { grid-column: 2 / 4; color: var(--fg2); }
+.wait .line, .fail .line, .done .line { color: var(--accent); }
+#list .steps { margin: 0 12px 0 38px; }
+.more { display: block; padding: 12px 12px 0 38px; opacity: var(--a, 0); }
+.in { padding: 20px; }
+#about { margin-top: 4px; max-width: 62ch; }
+#cmd { margin: 20px 0 8px; padding: 12px; background: var(--muted); border: 1px solid var(--tension); border-radius: var(--r); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.acts { display: flex; gap: 8px; margin-top: 16px; }
+#again { margin-top: 20px; }
+.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; margin-top: 32px; }
+.cols h2 { margin-bottom: 8px; }
+#plan li { display: flex; gap: 10px; padding: 6px 0; color: var(--fg3); }
+#plan .glyph { margin-top: 3px; }
+#plan .done .glyph, #plan .run .glyph { color: var(--accent); }
+#plan .done { color: var(--fg2); }
+#plan .run { color: var(--fg); }
+#plan .bad { color: var(--tension); }
+#log li { padding: 4px 0; color: var(--fg2); overflow-wrap: anywhere; }
+#log li:first-child { color: var(--fg); }
+@media (max-width: 860px) { .deck { grid-template-columns: minmax(0, 1fr); padding: 16px 12px; } #wires { top: -16px; height: calc(100% + 16px); } }
+@media (max-width: 520px) { .cols { grid-template-columns: minmax(0, 1fr); gap: 24px; } .acts .btn { flex: 1; } }
+</style>
+</head>
+<body>
+<div class="app">
+<i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i>
+<header class="strip"><span class="brand">Agent deck</span><a class="mono soft" href="index.html">All samples</a><span class="push"><span class="pill" id="sum" role="status"></span></span></header>
+<main>
+<canvas class="field" aria-hidden="true"></canvas>
+<div class="deck">
+  <section class="left" aria-label="Sessions"><canvas id="wires" aria-hidden="true"></canvas><div id="list"></div></section>
+  <section class="panel" id="view" aria-label="Selected session">
+    <div class="top"><span class="cap" id="state"></span><span class="mono dim push" id="time"></span></div>
+    <div class="in">
+      <h1 id="name"></h1>
+      <p class="soft" id="about"></p>
+      <div id="ask" hidden>
+        <pre class="mono" id="cmd"></pre>
+        <p class="soft" id="why"></p>
+        <div class="acts"><button class="btn main" id="yes">Allow once</button><button class="btn" id="no">Deny</button></div>
+      </div>
+      <button class="btn" id="again" hidden>Try again</button>
+      <div class="cols">
+        <div><h2 class="cap" id="planhead">Plan</h2><ol id="plan"></ol></div>
+        <div><h2 class="cap">Activity</h2><ul id="log" class="mono"></ul></div>
+      </div>
+    </div>
+  </section>
+</div>
+</main>
+<footer class="strip"><span class="mono dim">Sample data</span><div class="push" data-palettes></div></footer>
+</div>
+<script src="helios.js"></script>
+<script>
+const H = Helios, $ = (id) => document.getElementById(id), now = Date.now();
+const S = [
+  { name: "Garden planner API", state: "wait", t: now - 42e3, at: 3, about: "Adds seed lists to the planner and opens a pull request.",
+    cmd: "git push --force origin feature/seed-list", why: "A force push replaces the history on the remote branch.",
+    plan: ["Read the planner models", "Add the seed list table", "Write the tests", "Push the branch", "Open the pull request"], log: ["$ git push --force", "14 tests passed", "$ npm run test", "wrote seedList.ts"] },
+  { name: "Fix the photo sorter", state: "run", t: now - 190e3, at: 2, about: "Photos taken near midnight land in the wrong folder.",
+    plan: ["Reproduce the wrong order", "Find where dates are read", "Use the time zone in the photo", "Run the tests", "Update the notes"], log: ["editing sort.py", "reading exif.py", "$ pytest -k midnight", "searching DateTimeOriginal"] },
+  { name: "Trail map import", state: "fail", t: now - 960e3, at: 1, about: "Loads 40 GPX tracks into the map.",
+    plan: ["Unpack the tracks", "Convert to one format", "Load into the map"], log: ["No space left on device", "converting track 23 of 40", "unpacked 40 files"] },
+  { name: "Club newsletter", state: "done", t: now - 1500e3, at: 4, about: "The spring issue is ready to read. Two photos still need a caption.",
+    plan: ["Collect the notes", "Draft the issue", "Pick the photos", "Check every link"], log: ["12 links checked", "chose 6 photos", "wrote draft.md"] },
+  { name: "Compare bike lights", state: "idle", t: now - 7300e3, at: 0, about: "No task running. The last answer compared three lights for night rides.", plan: [], log: ["finished 2 h ago"] },
+];
+const words = { wait: "needs your OK", run: "working", fail: "failed", done: "done", idle: "idle" };
+const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? Math.floor(s) + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h"; };
+const line = (s) => s.state === "run" ? s.at + "/" + s.plan.length + " " + s.plan[s.at] : s.state === "fail" ? s.log[0] : words[s.state];
+const put = (el, t) => { if (el.dataset.t !== t) { el.dataset.t = t; el.textContent = t; H.print(el); } };
+let sel = 0;
+
+$("list").innerHTML = S.map(() => '<button type="button"><span class="head"><span class="g"></span><b></b><span class="mono dim ago"></span><span class="mono line"></span></span><span class="steps"></span><span class="more soft"></span></button>').join("");
+const rows = [...$("list").children];
+rows.forEach((el, i) => { el.onclick = () => { sel = i; draw(true); }; el.querySelector("b").textContent = S[i].name; el.querySelector(".more").textContent = S[i].about; });
+const bar = (s) => s.plan.map((_, k) => '<i class="' + (k < s.at ? "on" : k === s.at && s.state !== "idle" ? "now" : "") + '"></i>').join("");
+
+function draw(fresh) {
+  S.forEach((s, i) => {
+    const el = rows[i], open = el.classList.contains("open");
+    el.className = s.state + (open ? " open" : ""); el.setAttribute("aria-current", String(i === sel));
+    if (el.dataset.s !== s.state) { el.dataset.s = s.state; el.querySelector(".g").innerHTML = H.glyph(s.state); }
+    put(el.querySelector(".line"), line(s)); el.querySelector(".steps").innerHTML = bar(s);
+  });
+  const s = S[sel], bad = s.state === "wait" || s.state === "fail";
+  $("state").textContent = words[s.state]; $("state").className = "cap " + (bad ? "bad" : s.state === "idle" ? "" : "hot");
+  $("name").textContent = s.name; $("about").textContent = s.about;
+  $("ask").hidden = s.state !== "wait"; $("again").hidden = s.state !== "fail";
+  if (s.state === "wait") { $("cmd").textContent = s.cmd; $("why").textContent = s.why; }
+  $("planhead").textContent = s.plan.length ? "Plan, " + s.at + " of " + s.plan.length + " done" : "No plan";
+  $("plan").innerHTML = s.plan.map((p, k) => { const c = k < s.at ? "done" : k === s.at ? (s.state === "run" ? "run" : s.state) : "next"; return '<li class="' + c + (c === "wait" || c === "fail" ? " bad" : "") + '">' + H.glyph(c) + "<span>" + p + "</span></li>"; }).join("");
+  $("log").innerHTML = s.log.slice(0, 6).map((l) => "<li>" + l + "</li>").join("");
+  if (fresh) { H.print($("name"), 0, 170); H.print($("about"), 60, 260); [...$("log").children].forEach((l, k) => H.print(l, k * 30, 165)); }
+  const need = S.filter((x) => x.state === "wait").length, busy = S.filter((x) => x.state === "run").length;
+  $("sum").textContent = need ? need + (need === 1 ? " needs you" : " need you") : busy ? busy + " working" : "All quiet"; $("sum").className = "pill" + (need ? " bad" : "");
+  clock(); H.wake();
+}
+function clock() { rows.forEach((el, i) => { el.querySelector(".ago").textContent = ago(S[i].t); }); $("time").textContent = ago(S[sel].t); }
+function step(s) {
+  if (s.state !== "run") return;
+  s.log.unshift("finished: " + s.plan[s.at].toLowerCase()); s.at++;
+  if (s.at >= s.plan.length) { s.state = "done"; s.at = s.plan.length; s.t = Date.now(); }
+  draw(false);
+}
+$("yes").onclick = () => { const s = S[sel]; s.state = "run"; s.t = Date.now(); s.log.unshift("allowed once"); draw(false); $("name").tabIndex = -1; $("name").focus(); };
+$("no").onclick = () => { const s = S[sel]; s.state = "idle"; s.t = Date.now(); s.log.unshift("push denied, stopped"); s.about = "Stopped at your request. The work is saved on this computer."; draw(false); $("name").tabIndex = -1; $("name").focus(); };
+$("again").onclick = () => { const s = S[sel]; s.state = "run"; s.t = Date.now(); s.log.unshift("trying again"); draw(false); $("name").tabIndex = -1; $("name").focus(); };
+draw(true);
+setInterval(clock, 1000); setInterval(() => S.forEach(step), 6000);
+
+// Wires: dim when asleep, lit with two sparks while a session is active.
+H.fisheye($("list"), { base: 62, gap: 8, spare: 56, home: () => sel, frame(list, dt, ms) {
+  const { g, h } = H.fit($("wires")), top = parseFloat(getComputedStyle(document.querySelector(".deck")).paddingTop); let live = false;
+  if (!h) return false;
+  for (const pass of [0, 1]) list.forEach((r, i) => {
+    const s = S[i], on = s.state === "run" || s.state === "wait"; if (on !== !!pass) return;
+    const y = top + r.y + 24, c = H.color(s.state === "wait" ? "tension" : "accent");
+    const line = (w, a, col) => { g.globalAlpha = a; g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(16, 0); g.quadraticCurveTo(16, y, 38, y); g.stroke(); };
+    if (!on) { line(1, 1, H.color("edge")); return; }
+    live = !H.still; line(4.5, 0.24, c); line(1.6, 0.95, c);
+    for (let k = 0; k < 2; k++) {
+      const u = (ms * 0.00058 + i * 0.17 + k * 0.5) % 1, v = 1 - u, x = v * v * 16 + 2 * v * u * 16 + u * u * 38, yy = 2 * v * u * y + u * u * y;
+      g.globalAlpha = 0.28; g.fillStyle = c; g.beginPath(); g.arc(x, yy, 4.2, 0, 7); g.fill(); g.globalAlpha = 1; g.fillStyle = "#fff"; g.beginPath(); g.arc(x, yy, 1.9, 0, 7); g.fill();
+    }
+  });
+  return live;
+} });
+</script>
+</body>
+</html>

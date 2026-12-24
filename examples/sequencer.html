@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" data-palette="oblivion">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Step sequencer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="helios.css">
+<style>
+.wrap { max-width: 1080px; margin: 0 auto; padding: 24px; display: grid; gap: 16px; }
+.bar { flex-wrap: wrap; padding: 10px 14px !important; }
+#play { min-width: 88px; }
+.tempo, .acts { display: flex; align-items: center; gap: 8px; }
+.tempo .btn { padding: 0; width: 36px; }
+#scope { display: block; width: 100%; height: 140px; border-bottom: 1px solid var(--border); }
+#grid { padding: 14px; display: grid; gap: 8px; }
+.track { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 14px; align-items: center; }
+.track .meter { margin-top: 4px; height: 9px; }
+.cells { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 4px; }
+.cells button { height: 44px; padding: 0; background: var(--muted); border: 1px solid var(--border); border-radius: var(--r); cursor: pointer; }
+.cells button:nth-child(8n+1), .cells button:nth-child(8n+2), .cells button:nth-child(8n+3), .cells button:nth-child(8n+4) { background: var(--focus); }
+.cells button:hover { border-color: var(--accent); }
+.cells button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+.cells button.at { border-color: var(--fg2); }
+.cells button.at[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); }
+@media (max-width: 720px) { .wrap { padding: 12px; } .track { grid-template-columns: minmax(0, 1fr); gap: 6px; } .cells { grid-template-columns: repeat(8, minmax(0, 1fr)); } .tempo .btn { width: 44px; } .acts { margin-left: 0; } }
+</style>
+</head>
+<body>
+<div class="app">
+<i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i>
+<header class="strip"><span class="brand">Step sequencer</span><a class="mono soft" href="index.html">All samples</a><span class="push"><span class="pill" id="pos">stopped</span></span></header>
+<main>
+<canvas class="field" aria-hidden="true"></canvas>
+<div class="wrap">
+  <section class="panel">
+    <div class="top bar"><button class="btn main" id="play">Play</button>
+      <div class="tempo"><button class="btn" id="slow" aria-label="Slower">-</button><span class="mono"><b id="bpm">112</b> BPM</span><button class="btn" id="fast" aria-label="Faster">+</button></div>
+      <div class="push acts"><button class="btn" id="roll">New pattern</button><button class="btn" id="clear">Clear</button></div></div>
+    <canvas id="scope" aria-hidden="true"></canvas>
+    <div id="grid"></div>
+  </section>
+  <p class="dim clear">Click steps to switch them on. Space starts and stops. The line above the grid is the sound itself, so it stays flat until you play.</p>
+</div>
+</main>
+<footer class="strip"><span class="mono dim">Sound is made in the browser</span><div class="push" data-palettes></div></footer>
+</div>
+<script src="helios.js"></script>
+<script>
+const H = Helios, $ = (id) => document.getElementById(id);
+const T = [["Kick", "x...x...x...x..."], ["Snare", "....x.......x..x"], ["Hat", "x.x.x.x.x.x.x.xx"], ["Tom", "..........x..x.."], ["Bell", "x.....x.....x..."]].map(([name, p]) => ({ name, on: [...p].map((c) => c === "x"), v: 0 }));
+$("grid").innerHTML = T.map((t) => '<div class="track" role="group" aria-label="' + t.name + '"><div><b>' + t.name + '</b><span class="meter"></span></div><div class="cells">' + t.on.map((_, i) => '<button type="button" aria-label="' + t.name + " step " + (i + 1) + '"></button>').join("") + "</div></div>").join("");
+const cells = [...document.querySelectorAll(".cells")].map((c) => [...c.children]), meters = [...document.querySelectorAll(".track .meter")];
+const show = () => cells.forEach((r, a) => r.forEach((c, i) => c.setAttribute("aria-pressed", String(T[a].on[i]))));
+cells.forEach((r, a) => r.forEach((c, i) => { c.onclick = () => { T[a].on[i] = !T[a].on[i]; show(); if (ctx && T[a].on[i] && !timer) hit(a, ctx.currentTime); H.wake(); }; }));
+let ctx = null, main, scope, noise, timer = 0, bpm = 112, step = 0, next = 0, queue = [], at = -1;
+function start() {
+  ctx = new (window.AudioContext || window.webkitAudioContext)(); main = ctx.createGain(); main.gain.value = 0.36; scope = ctx.createAnalyser(); scope.fftSize = 2048; main.connect(scope); scope.connect(ctx.destination);
+  noise = ctx.createBuffer(1, ctx.sampleRate / 2, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  T.forEach((t) => { t.bus = ctx.createGain(); t.an = ctx.createAnalyser(); t.an.fftSize = 512; t.bus.connect(t.an); t.bus.connect(main); });
+}
+function tone(bus, t, f0, f1, len, vol, type = "sine") { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len * 0.6); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g).connect(bus); o.start(t); o.stop(t + len); }
+function hiss(bus, t, cut, len, vol) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; f.type = "highpass"; f.frequency.value = cut; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); s.connect(f).connect(g).connect(bus); s.start(t); s.stop(t + len); }
+function hit(a, t) { const b = T[a].bus; if (a === 0) tone(b, t, 150, 45, 0.32, 0.95); else if (a === 1) { hiss(b, t, 1400, 0.18, 0.5); tone(b, t, 210, 140, 0.12, 0.4); } else if (a === 2) hiss(b, t, 7500, 0.05, 0.35); else if (a === 3) tone(b, t, 190, 90, 0.26, 0.6); else { tone(b, t, 880, 879, 0.5, 0.22); tone(b, t, 1318.5, 1318, 0.35, 0.1); } }
+function plan() { while (next < ctx.currentTime + 0.12) { T.forEach((t, a) => { if (t.on[step]) hit(a, next); }); queue.push([step, next]); next += 60 / bpm / 4; step = (step + 1) % 16; } }
+function mark(i) { if (i === at) return; cells.forEach((r) => { if (at >= 0) r[at].classList.remove("at"); if (i >= 0) r[i].classList.add("at"); }); at = i; $("pos").textContent = i < 0 ? "stopped" : "step " + String(i + 1).padStart(2, "0") + "/16"; }
+async function toggle() {
+  if (timer) { clearInterval(timer); timer = 0; queue = []; mark(-1); } else { if (!ctx) start(); await ctx.resume(); step = 0; next = ctx.currentTime + 0.05; plan(); timer = setInterval(plan, 25); }
+  $("play").textContent = timer ? "Stop" : "Play"; H.wake();
+}
+$("play").onclick = toggle;
+addEventListener("keydown", (e) => { if (e.code === "Space" && !e.target.closest("button, a")) { e.preventDefault(); toggle(); } });
+const tempo = (d) => { bpm = H.clamp(bpm + d, 60, 180); $("bpm").textContent = bpm; }; $("slow").onclick = () => tempo(-4); $("fast").onclick = () => tempo(4);
+$("clear").onclick = () => { T.forEach((t) => t.on.fill(false)); show(); };
+$("roll").onclick = () => { const odds = [[0.95, 0.12], [0.08, 0.1], [0.8, 0.45], [0.05, 0.15], [0.3, 0.12]]; T.forEach((t, a) => { t.on = t.on.map((_, i) => Math.random() < odds[a][i % 4 ? 1 : 0]); }); T[1].on[4] = T[1].on[12] = true; show(); };
+const buf = new Float32Array(2048), small = new Float32Array(512); let quiet = 0;
+H.loop((dt) => {
+  if (ctx) while (queue.length && queue[0][1] <= ctx.currentTime) mark(queue.shift()[0]);
+  const { g, w, h } = H.fit($("scope")); let peak = 0;
+  if (ctx) scope.getFloatTimeDomainData(buf);
+  g.fillStyle = H.color("border"); for (let i = 1; i < 16; i++) g.fillRect(Math.round(w * i / 16), 0, 1, h);
+  g.strokeStyle = H.color("accent"); g.lineWidth = 1.6; g.beginPath();
+  for (let i = 0; i < 1024; i++) { const v = buf[i]; peak = Math.max(peak, Math.abs(v)); const x = i / 1023 * w, y = h / 2 - H.clamp(v, -1, 1) * h * 0.46; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+  T.forEach((t, a) => { let p = 0; if (ctx) { t.an.getFloatTimeDomainData(small); for (const v of small) p = Math.max(p, Math.abs(v)); } t.v = Math.max(p, t.v * Math.exp(-5.5 * dt)); if (t.v < 0.005) t.v = 0; meters[a].style.setProperty("--v", H.clamp(t.v)); });
+  quiet = timer || peak > 0.001 || T.some((t) => t.v) ? 0 : quiet + dt;
+  return !!ctx && quiet < 1;
+});
+new ResizeObserver(() => H.wake()).observe($("scope")); H.onPalette(() => H.wake()); show();
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-palette="oblivion">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helios HUD samples</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="helios.css">
+<style>
+.wrap { max-width: 720px; margin: 0 auto; padding: clamp(32px, 9vh, 96px) 16px 48px; }
+.lead { margin: 8px 0 32px; max-width: 56ch; }
+#list a { display: grid; grid-template-columns: 34px 1fr auto; align-content: start; padding: 0 16px; background: color-mix(in srgb, var(--focus) calc(var(--a, 0) * 100%), var(--surface)); border: 1px solid var(--border); border-radius: var(--r); text-decoration: none; }
+#list a.open { border-color: var(--accent); }
+#list a > * { line-height: 50px; }
+#list b { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+#list .n { color: var(--fg3); }
+#list .open .n { color: var(--accent); }
+#list .more { grid-column: 2 / 4; line-height: 20px; opacity: var(--a, 0); }
+</style>
+</head>
+<body>
+<div class="app">
+<i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i>
+<header class="strip"><span class="brand">Helios HUD</span><span class="push"><a class="mono soft" href="https://github.com/RichieDevon53/helios-hud">GitHub</a></span></header>
+<main>
+<canvas class="field" aria-hidden="true"></canvas>
+<div class="wrap">
+  <h1 id="title" class="clear">Four screens, one instrument panel</h1>
+  <p class="soft lead clear">Each sample is a plain HTML file. Pick a palette below and it follows you into every one.</p>
+  <nav id="list" aria-label="Samples">
+    <a href="agents.html"><span class="mono n">01</span><b>Agent deck</b><span class="mono dim kind">monitor</span><span class="more soft">Watch coding agents work, follow their plan, and answer the one that is stuck.</span></a>
+    <a href="greenhouse.html"><span class="mono n">02</span><b>Greenhouse</b><span class="mono dim kind">operate</span><span class="more soft">Six beds, a day of soil readings, and a valve you can open before the basil dries out.</span></a>
+    <a href="sequencer.html"><span class="mono n">03</span><b>Step sequencer</b><span class="mono dim kind">play</span><span class="more soft">A drum machine that makes sound. The scope and level meters read the actual signal.</span></a>
+    <a href="telescope.html"><span class="mono n">04</span><b>Telescope setup</b><span class="mono dim kind">configure</span><span class="more soft">A settings form with live validation and a field of view worked out from your lens.</span></a>
+  </nav>
+</div>
+</main>
+<footer class="strip"><span class="mono dim">Pick a sample</span><div class="push" data-palettes></div></footer>
+</div>
+<script src="helios.js"></script>
+<script>
+const H = Helios, list = document.getElementById("list");
+let shown = 0;
+H.fisheye(list, { base: 52, gap: 6, spare: 48, home: () => shown, focus: (i) => { shown = i; H.print(list.children[i].querySelector(".more"), 40, 260); } });
+H.print(document.getElementById("title"), 0, 260);
+</script>
+</body>
+</html>

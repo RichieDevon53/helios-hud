@@ -46,4 +46,6 @@ The user says "helios", "helios-hud", or asks for the cockpit/HUD look in any pr
 
 ## Working implementation
 
-[Vizor](https://github.com/RichieDevon53/Vizor), a Windows tray app in C# and GDI+: `src/Theme.cs` holds the palettes and drawing primitives.
+For the web: the [sample screens](https://github.com/RichieDevon53/helios-hud/tree/main/examples). `helios.css` holds the tokens and parts, `helios.js` the grid, lens, print-out text and fisheye list.
+
+For the desktop: [Vizor](https://github.com/RichieDevon53/Vizor), a Windows tray app in C# and GDI+: `src/Theme.cs` holds the palettes and drawing primitives.

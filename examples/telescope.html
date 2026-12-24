@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en" data-palette="oblivion">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telescope setup</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="helios.css">
+<style>
+.wrap { max-width: 1080px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 24px; align-items: start; }
+.fields { display: grid; gap: 16px; }
+.panel h1 { font-size: 15px; line-height: 20px; }
+.in { padding: 16px 14px; display: grid; gap: 14px; }
+.f label, .f > span:first-child { display: block; margin-bottom: 6px; }
+.box { display: flex; align-items: center; padding-right: 12px; background: var(--muted); border: 1px solid var(--strong); border-radius: var(--r); }
+.box:focus-within { border-color: var(--accent); }
+.box.bad { border-color: var(--tension); }
+.box input { flex: 1; min-width: 0; height: 42px; padding: 0 12px; border: 0; background: none; outline: none; font: 400 14px "IBM Plex Mono", Consolas, monospace; }
+.err { min-height: 20px; margin-top: 4px; color: var(--tension); font-size: 13px; }
+.sw { display: flex; gap: 14px; align-items: center; min-height: 44px; cursor: pointer; }
+.sw input { position: absolute; opacity: 0; }
+.sw i { flex: none; width: 38px; height: 20px; padding: 3px; background: var(--muted); border: 1px solid var(--strong); border-radius: var(--r); }
+.sw i::before { content: ""; display: block; width: 12px; height: 12px; background: var(--fg3); border-radius: var(--r); transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1); }
+.sw input:checked + i { background: var(--accent); border-color: var(--accent); }
+.sw input:checked + i::before { transform: translateX(18px); background: var(--invert); }
+.sw input:focus-visible + i { outline: 1px solid var(--accent); outline-offset: 3px; }
+.sw small { display: block; font-size: 13px; }
+.see .top { flex-wrap: wrap; padding-block: 6px; }
+#view { display: block; width: 100%; aspect-ratio: 1; max-height: 400px; }
+dl { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--border); }
+dl > div { padding: 10px 14px; }
+dl > div + div { border-left: 1px solid var(--border); }
+dt { color: var(--fg3); }
+.save { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+.save .soft { margin-right: auto; }
+@media (max-width: 800px) { .wrap { grid-template-columns: minmax(0, 1fr); padding: 12px; } #view { max-height: 320px; } }
+@media (max-width: 420px) { .save { flex-wrap: wrap; } .save .soft { width: 100%; } .save .btn { flex: 1; } }
+@media (prefers-reduced-motion: reduce) { .sw i::before { transition: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+<i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i>
+<header class="strip"><span class="brand">Telescope setup</span><a class="mono soft" href="index.html">All samples</a><span class="push"><span class="pill" id="sum" role="status">Saved</span></span></header>
+<main>
+<canvas class="field" aria-hidden="true"></canvas>
+<form class="wrap" id="form" novalidate>
+  <div class="fields">
+    <section class="panel"><div class="top"><h1>Optics</h1></div><div class="in">
+      <div class="f"><label for="scope">Telescope focal length</label><span class="box"><input id="scope" inputmode="decimal" autocomplete="off" aria-describedby="e-scope"><span class="mono dim">mm</span></span><p class="err" id="e-scope"></p></div>
+      <div class="f"><label for="eye">Eyepiece focal length</label><span class="box"><input id="eye" inputmode="decimal" autocomplete="off" aria-describedby="e-eye"><span class="mono dim">mm</span></span><p class="err" id="e-eye"></p></div>
+      <div class="f"><span id="l-app">Eyepiece view</span><div class="choice" id="app" role="group" aria-labelledby="l-app"></div></div>
+    </div></section>
+    <section class="panel"><div class="top"><h2>Mount</h2></div><div class="in">
+      <label class="sw"><input type="checkbox" id="track" role="switch"><i></i><span>Follow the sky<small class="soft">Keeps the target centred as the Earth turns</small></span></label>
+      <label class="sw"><input type="checkbox" id="red" role="switch"><i></i><span>Dim the hand controller<small class="soft">Protects your night vision</small></span></label>
+    </div></section>
+  </div>
+  <section class="panel see" aria-label="What you will see">
+    <div class="top"><h2>Through the eyepiece</h2><div class="choice push" id="target" role="group" aria-label="Target"></div></div>
+    <canvas id="view" role="img" aria-label="Target drawn to scale inside the field of view"></canvas>
+    <dl class="mono"><div><dt>Power</dt><dd id="mag"></dd></div><div><dt>True field</dt><dd id="fov"></dd></div><div><dt id="fitname"></dt><dd id="fits"></dd></div></dl>
+  </section>
+  <div class="save" id="save"><span class="soft clear" id="note" role="status">No changes</span><button class="btn" type="button" id="undo">Discard</button><button class="btn main" id="ok">Save setup</button></div>
+</form>
+</main>
+<footer class="strip"><span class="mono dim">Sample data</span><div class="push" data-palettes></div></footer>
+</div>
+<script src="helios.js"></script>
+<script>
+const H = Helios, $ = (id) => document.getElementById(id);
+const targets = { Moon: 0.52, Pleiades: 1.8, Andromeda: 3.0 }, start = { scope: "650", eye: "25", app: "52", track: true, red: false };
+const rules = { scope: [100, 5000, "telescope"], eye: [2, 60, "eyepiece"] };
+let saved = { ...start }, v = { ...start }, target = "Moon", touched = {}, fov = 0, size = 0;
+const num = (s) => { const t = String(s).trim().toLowerCase().replace(/\s*mm$/, "").replace(",", "."); return /^\d+(\.\d+)?$/.test(t) ? parseFloat(t) : NaN; };
+const wrong = (k) => { const [a, b, n] = rules[k], x = num(v[k]); return isNaN(x) ? "Type the number printed on your " + n + ", such as " + start[k] + "." : x < a || x > b ? "Use a value from " + a + " to " + b + " mm." : ""; };
+const group = (id, list, get, set) => { list.forEach(([k, t]) => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.dataset.k = k; b.onclick = () => { set(k); draw(); }; $(id).append(b); }); return () => [...$(id).children].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === get()))); };
+const g1 = group("app", [["52", "52°"], ["68", "68°"], ["82", "82°"]], () => v.app, (k) => { v.app = k; }), g2 = group("target", Object.keys(targets).map((k) => [k, k]), () => target, (k) => { target = k; });
+for (const k of ["scope", "eye"]) { $(k).oninput = () => { v[k] = $(k).value; draw(); }; $(k).onblur = () => { touched[k] = true; draw(); }; }
+for (const k of ["track", "red"]) $(k).onchange = () => { v[k] = $(k).checked; draw(); };
+const load = () => { for (const k of ["scope", "eye"]) $(k).value = v[k]; for (const k of ["track", "red"]) $(k).checked = v[k]; };
+function draw(msg) {
+  g1(); g2(); let bad = 0;
+  for (const k in rules) { const e = wrong(k), show = e && touched[k]; bad += e ? 1 : 0; $("e-" + k).textContent = show ? e : ""; $(k).parentElement.classList.toggle("bad", !!show); $(k).setAttribute("aria-invalid", String(!!show)); }
+  const n = Object.keys(v).filter((k) => v[k] !== saved[k]).length;
+  $("note").textContent = msg || (n ? n + (n === 1 ? " change" : " changes") + " not saved" : "No changes"); $("undo").disabled = $("ok").disabled = !n;
+  $("sum").textContent = n ? "Not saved" : "Saved";
+  if (!bad) { const mag = num(v.scope) / num(v.eye); fov = +v.app / mag; $("mag").textContent = mag.toFixed(mag < 10 ? 1 : 0) + "x"; $("fov").textContent = fov.toFixed(2) + "°"; $("fits").textContent = targets[target] <= fov ? "fits" : "too wide"; $("fits").className = targets[target] <= fov ? "" : "bad"; }
+  else { $("mag").textContent = $("fov").textContent = $("fits").textContent = "--"; $("fits").className = ""; }
+  $("fitname").textContent = target; H.wake();
+}
+$("undo").onclick = () => { v = { ...saved }; touched = {}; load(); draw("Changes discarded"); };
+$("form").onsubmit = (e) => { e.preventDefault(); touched = { scope: true, eye: true }; const k = Object.keys(rules).find(wrong); if (k) { draw(); $(k).focus(); return; } saved = { ...v }; draw("Setup saved"); };
+const R = (n) => { const x = Math.sin(n * 91.7) * 43758.5; return x - Math.floor(x); };
+const sisters = [[0, 0, 3], [-0.38, 0.1, 2.6], [0.28, -0.24, 2.4], [0.34, 0.04, 2.2], [0.3, 0.25, 2.2], [0.08, -0.3, 1.9], [-0.42, -0.02, 1.7]];
+H.loop((dt) => {
+  const want = targets[target] / (fov || 1); size = H.near(H.ease(size, want, 11.5, dt), want, 0.001);
+  const { g, w, h } = H.fit($("view")), r = Math.min(w, h) / 2 - 22, x = w / 2, y = h / 2, hot = H.color("accent"), fg = H.color("fg");
+  if (r < 10) return false; // not laid out yet; the resize observer wakes it again
+  g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = H.color("bg"); g.fill(); g.clip(); g.fillStyle = fg;
+  for (let i = 0; i < 70; i++) { g.globalAlpha = 0.15 + R(i) * 0.45; g.fillRect(x + (R(i + 100) - 0.5) * 2 * r, y + (R(i + 200) - 0.5) * 2 * r, 1, 1); }
+  const q = size * r; g.globalAlpha = 1;
+  if (target === "Moon") { g.fillStyle = H.color("fg2"); g.beginPath(); g.arc(x, y, q, 0, 7); g.fill(); g.fillStyle = H.color("fg3"); for (const [a, b, c] of [[-0.3, -0.35, 0.28], [0.2, -0.3, 0.2], [0.42, -0.02, 0.16], [-0.45, 0.08, 0.24], [-0.1, 0.62, 0.07]]) { g.globalAlpha = 0.55; g.beginPath(); g.arc(x + a * q, y + b * q, c * q, 0, 7); g.fill(); } }
+  else if (target === "Pleiades") for (const [a, b, c] of sisters) { g.beginPath(); g.arc(x + a * 2 * q, y + b * 2 * q, c, 0, 7); g.fill(); }
+  else { g.translate(x, y); g.rotate(-0.6); g.fillStyle = H.color("fg2"); for (let i = 5; i > 0; i--) { g.globalAlpha = 0.13; g.beginPath(); g.ellipse(0, 0, q * i / 5, q * 0.32 * i / 5, 0, 0, 7); g.fill(); } g.globalAlpha = 1; g.fillStyle = fg; g.beginPath(); g.arc(0, 0, 2.5, 0, 7); g.fill(); }
+  g.restore(); g.globalAlpha = 1; g.strokeStyle = hot; g.lineWidth = 1; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+  for (let d = 0; d < 360; d += 15) { const a = d * Math.PI / 180, l = d % 90 ? 4 : 10; g.beginPath(); g.moveTo(x + Math.cos(a) * (r + 3), y + Math.sin(a) * (r + 3)); g.lineTo(x + Math.cos(a) * (r + 3 + l), y + Math.sin(a) * (r + 3 + l)); g.stroke(); }
+  return size !== want;
+});
+new ResizeObserver(() => H.wake()).observe($("view")); H.onPalette(() => H.wake()); load(); draw();
+</script>
+</body>
+</html>
