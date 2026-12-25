@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en" data-palette="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helios walls</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../skills/helios-hud/assets/helios.css">
+<link rel="stylesheet" href="../skills/helios-hud/assets/instruments.css">
+<style>
+#pick { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 12px 14px 6px; }
+#pick button { padding: 2px 0; border: 0; border-bottom: 1px solid transparent; background: none; color: var(--fg2); cursor: pointer; font: 400 12px/20px "IBM Plex Mono", Consolas, monospace; }
+#pick button:hover { color: var(--fg); } #pick [aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+#about { padding: 0 14px 6px; color: var(--fg2); }
+@media (max-width: 640px) { #pick button { min-height: 40px; } }
+</style>
+</head>
+<body>
+<div class="app">
+<header class="strip"><span class="brand">Walls</span><a class="mono soft" href="index.html">All samples</a><button class="btn push" id="new" type="button">New data</button></header>
+<main><div id="pick" role="group" aria-label="Wall"></div><p id="about"></p><div id="wall"></div></main>
+<footer class="strip"><span class="mono dim">Made-up data</span><button class="btn" id="copy" type="button">Copy this layout</button><div class="push" id="pal" data-palettes></div></footer>
+</div>
+<script src="../skills/helios-hud/assets/helios.js"></script>
+<script src="../skills/helios-hud/assets/instruments.js"></script>
+<script src="../skills/helios-hud/assets/walls.js"></script>
+<script src="samples.js"></script>
+<script>
+const $ = (id) => document.getElementById(id), keys = Object.keys(H.layouts); let live = [], now = "";
+const sumOf = (a) => a.reduce((t, v) => t + v, 0), last = (a) => a[a.length - 1];
+// Large numbers and ranked rows worked out from the data the drawing already has.
+function facts(kind, d, w, h) {
+  const one = d.rows && d.rows[0], list = [d.items, d.rows, d.sites, d.groups, d.poles].filter(Array.isArray).flat().filter((r) => r.name), val = (r) => (Array.isArray(r.v) ? last(r.v) : r.v), nums = list.filter((r) => typeof val(r) === "number"), out = {};
+  const mine = { bars: () => [["Total", sumOf(d.v)], ["Highest", Math.max(...d.v), "", true]], globe: () => [["Routes", d.routes.length], ["Furthest along", Math.round(Math.max(...d.routes.map((r) => r.done)) * 100), "%"]], trace: () => [["Now", last(d.v), d.unit], ["Highest", Math.max(...d.v), d.unit, true]], candles: () => [["Price", last(d.rows)[3]], ["High", Math.max(...d.rows.map((r) => r[1]))]], massif: () => [["Cut at row", d.cut], ["Top of the cut", Math.max(...d.z[Math.round(d.cut)]), d.unit, true]], radar: () => [["In range", d.blips.length], ["Nearest", Math.min(...d.blips.map((b) => b.r)) * 50, "m"]], voxels: () => [["Layer", Math.ceil(d.done)]], pack: () => [["Tickets", sumOf(d.items.map((i) => i.v))], ["Customers", d.items.length]], dome: () => [["Stars", d.stars.length], ["Height", last(d.track)[1], "deg", true]], scatter: () => [["Items", d.points.length], ["Flagged", d.points.filter((p) => p.hot).length, "", true]], strip: () => [["Calls", sumOf(d.groups.map((g) => g.v.length))]], cells: () => [["Working", d.items.filter((i) => i.state === "ok").length]], network: () => [["Nodes", d.nodes.length], ["Links", d.links.length]], spectro: () => [["Columns", d.v.length]], tank: () => [], sankey: () => [["Total", sumOf(d.links.map((l) => l[2])), "TWh"]], mesh: () => [["Deepest wall", Math.max(...d.z.flat()), "m"], ["Slices", d.z.length]], cone: () => [["Days", d.next.length]], hive: () => [["Best", Math.max(...d.v) * 100, "%"]], flame: () => [["Total", d.root.v, "ms"]], drum: () => [["Peak", Math.max(...d.v), "", true]], treemap: () => [["Used", sumOf(d.items.map((i) => i.v)), "GB"]], blocks: () => [["Peak", Math.max(...d.z.flat()), "", true]], towers: () => [["Homes", sumOf(d.items.map((i) => i.v))], ["Highest", Math.max(...d.items.map((i) => i.v)), "", true]], slabs: () => [["Zones", d.items.length], ["Largest", Math.max(...d.items.map((i) => i.v)), "m2", true]] }[kind];
+  if (mine && h > 1) out.reads = mine().slice(0, w > 1 ? 2 : 1);
+  if (nums.length > 2 && h > 2 && !["ridges", "strip", "lanes", "boxes", "cells", "bullet", "horizon", "parallel", "profile", "logic"].includes(kind)) out.rows = nums.sort((a, b) => val(b) - val(a)).slice(0, Math.min(6, h + 1)).map((r) => ({ name: r.name, v: val(r), hot: !!r.hot }));
+  return out;
+}
+function show(name) {
+  now = name; const L = H.layouts[name]; live.forEach((p) => p.inst && p.inst.destroy());
+  live = H.wall($("wall"), L.panels.map(([x, y, w, h, kind]) => { const s = Samples[kind], data = s.data(); return { at: [x, y, w, h], kind, title: s.title, tag: s.tag, data, ...facts(kind, data, w, h) }; }));
+  $("about").textContent = L.about + ". " + L.panels.length + " panels."; [...$("pick").children].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === name))); history.replaceState(null, "", "#" + name);
+  if (name === "incident") H.use("redline"); else if (document.documentElement.dataset.palette === "redline") H.use(base); $("pal").hidden = name === "incident";
+}
+const base = document.documentElement.dataset.palette === "redline" ? "graphite" : document.documentElement.dataset.palette;
+keys.forEach((k, i) => { const b = document.createElement("button"); b.type = "button"; b.dataset.k = k; b.textContent = two(i + 1) + " " + k; b.onclick = () => show(k); $("pick").append(b); });
+$("new").onclick = () => H.layouts[now].panels.forEach(([, , w, h, kind], i) => { const data = Samples[kind].data(); live[i].set({ data, ...facts(kind, data, w, h) }); });
+$("copy").onclick = async (e) => { window.copied = "Helios.wall(document.getElementById(\"wall\"), [\n" + H.layouts[now].panels.map(([x, y, w, h, k]) => "  { at: [" + [x, y, w, h].join(", ") + '], kind: "' + k + '", title: "", tag: "", data: {} },').join("\n") + "\n]);"; try { await navigator.clipboard.writeText(window.copied); e.target.textContent = "Copied"; } catch (err) { e.target.textContent = "Browser blocked copying"; } setTimeout(() => { e.target.textContent = "Copy this layout"; }, 1600); };
+show(keys.includes(location.hash.slice(1)) ? location.hash.slice(1) : keys[0]);
+</script>
+</body>
+</html>

@@ -8,7 +8,24 @@ Helios HUD is a design skill for coding agents. Ask for the look and your agent 
 
 The rule that shapes everything else: **decoration has to carry data.** A bar shows a real value. A spark runs along a wire only while something is working. If there is nothing to show, the element is left out.
 
-## 40 instruments
+## 11 walls
+
+Control-room screens on a frame of 12 by 7 squares: one large scene, slim columns, small dials around them. Open [examples/walls.html](examples/walls.html), pick one and copy its layout.
+
+![A wall around a machine, its route and its health](docs/wall-scout.png)
+
+| | |
+|---|---|
+| ![Exchange wall](docs/wall-exchange.png) | ![Incident wall](docs/wall-incident.png) |
+
+```js
+Helios.wall(element, [
+  { at: [0, 0, 4, 3], kind: "globe", title: "Ships at sea", data: ships },
+  { at: [4, 0, 1, 7], kind: "drum", title: "Engine vibration", data: engine },
+]);
+```
+
+## 74 instruments
 
 Globes, contour maps, flows, folded signals, seven-segment clocks, networks. Each one takes plain data, follows the palette, moves from old values to new ones, and answers the mouse and the arrow keys.
 
@@ -78,9 +95,10 @@ Then ask for it by name:
 | [tokens.md](skills/helios-hud/references/tokens.md) | Palettes, type, and the measurements of every part |
 | [motion.md](skills/helios-hud/references/motion.md) | Easing rates, print-out text, the fisheye list, the lens, and wires |
 | [instruments.md](skills/helios-hud/references/instruments.md) | Which drawing answers which question, the data each one takes, and how to compose a wall |
+| [walls.md](skills/helios-hud/references/walls.md) | What makes a dense wall work, the 11 layouts, and what each one is good for |
 | [desktop-app.md](skills/helios-hud/references/desktop-app.md) | Panels, overlays, fonts, and switching palettes in a desktop app |
 
-The code comes with the skill, in [assets](skills/helios-hud/assets): `helios.css` and `helios.js` for the shell, lists and motion, `instruments.css` and `instruments.js` for the panels and drawings. For a desktop app, see [Vizor](https://github.com/RichieDevon53/Vizor), a Windows tray app in this style.
+The code comes with the skill, in [assets](skills/helios-hud/assets): `helios.css` and `helios.js` for the shell, lists and motion, `instruments.css` and `instruments.js` for the panels, controls and drawings, `walls.js` for the layouts. For a desktop app, see [Vizor](https://github.com/RichieDevon53/Vizor), a Windows tray app in this style.
 
 ## Credit
 

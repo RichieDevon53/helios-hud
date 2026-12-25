@@ -1,6 +1,6 @@
 # Instruments
 
-40 drawings in `assets/instruments.js`. Each takes plain data, scales to its canvas, follows the palette, animates between data sets, and answers hover and arrow keys. Look here before drawing a chart by hand.
+74 drawings in `assets/instruments.js`. Each takes plain data, scales to its canvas, follows the palette, animates between data sets, and answers hover and arrow keys. Look here before drawing a chart by hand.
 
 ## Set up
 
@@ -41,6 +41,12 @@ While someone points at an item, its value replaces the text in `.tag`, then the
 | pack | many sizes, no order | `{ items: [{ name, v, hot? }] }` |
 | seats | counted units and a line to cross | `{ groups: [{ name, n, hot? }], need?, label? }` |
 | pyramid | two groups, mirrored | `{ left, right, rows: [{ name, a, b, hot? }] }` |
+| bars | plain columns with one hot | `{ v: [], hot?: index, limit?, line?: [], x?, at?, unit? }` |
+| scatter | two measures, size as a third | `{ points: [{ name, x: 0-1, y: 0-1, r?: 0-1, hot? }], xName?, yName? }` |
+| boxes | spread per group, and strays | `{ groups: [{ name, v: [], hot? }], unit? }` |
+| strip | every event as a dot | `{ groups: [{ name, v: [0-1] }], limit?: 0-1 }` |
+| slabs | a treemap that stands up; hero panels | `{ items: [{ name, v, hot? }], unit? }` |
+| venn | what 2 or 3 sources share | `{ sets: [{ name, n }], both: n, hot?: false }` |
 
 **Share and flow: what it is made of, where it goes**
 
@@ -50,6 +56,9 @@ While someone points at an item, its value replaces the text in `.tag`, then the
 | radial | hours, weekdays, directions | `{ items: [{ name, v, hot? }], centre?, label? }` |
 | sankey | amounts from one set to another | `{ from: [name], to: [name], links: [[from, to, v]], hotTo?: index, unit? }` |
 | chord | traffic both ways inside one set | `{ names, v: [[from][to]], hot?: name }` |
+| sunburst | groups inside, parts outside | `{ items: [{ name, kids: [{ name, v, hot? }] }], label? }` |
+| rings | a few shares of 100% in one circle | `{ rows: [{ name, v: 0-1, hot? }] }` |
+| depth | two sides that meet at a price | `{ bids: [[price, n]], asks: [[price, n]], unit? }` |
 | stream | a mix that changes | `{ series: [{ name, v: [], hot? }], x? }` |
 
 **Time: when it happened, is it getting worse**
@@ -57,6 +66,13 @@ While someone points at an item, its value replaces the text in `.tag`, then the
 | Kind | Use for | Data |
 |---|---|---|
 | trace | one signal with a limit | `{ v: [], limit?, below?: true, min?, max?, unit?, at?: [labels], x? }` |
+| lines | two to four lines on one scale | `{ series: [{ name, v: [], hot? }], fill?, min?, max?, x? }` |
+| lanes | several signals, a lane each | `{ rows: [{ name, v: [], hot? }], step?, x? }` |
+| wave | loudness or activity, mirrored | `{ v: [0-1], at?: 0-1, from?, to? }` |
+| stripes | many small states in one line | `{ v: [0-1], hot?: index, from?, to?: index, at? }` |
+| cone | what happened, and how unsure the rest is | `{ past: [[x, y]], next: [[x, y, spread]], names?, label? }` |
+| flame | time spent, parts under parents; turns upright in a slim panel | `{ root: { name, v, hot?, kids?: [] }, unit? }` |
+| metro | things moving through fixed stops | `{ stops: [name], trains: [{ name, at: 1.4, hot? }] }` |
 | candles | open, high, low, close | `{ rows: [[o, h, l, c]], at? }` |
 | ridges | many similar signals, find the odd one | `{ rows: [{ name, v: [], hot? }], x? }` |
 | drum | a long record folded into rows | `{ v: [], rows: 24, limit, names? }` |
@@ -72,6 +88,14 @@ While someone points at an item, its value replaces the text in `.tag`, then the
 | cells | identical units with a level | `{ items: [{ name, v: 0-1, state?: "ok", "low", "fail", "busy", "off" }], cols? }` |
 | matrix | every pair of two lists | `{ rows, cols, v: [[0-1]], hot?: [row, col] }` |
 | segments | one value read across a room | `{ text: "01:40", hot? }` |
+| tank | how full, against marks | `{ v, max, marks?: [{ name, v, hot? }], unit? }` |
+| voxels | something built up in layers | `{ layers: [0-1], done }` |
+| tape | an exact value on a sliding scale | `{ v, min, max, step, across?, hot?, unit? }` |
+| attitude | tilt | `{ pitch, roll, heading? }` |
+| needle | a value that swings | `{ v, min, max, warn?, unit? }` |
+| clocks | the hour in several places | `{ items: [{ name, h, m }] }` |
+| moon | how far a cycle has come | `{ v: 0-1, waxing? }` |
+| disc | a grid wrapped round a centre | `{ rings: [[0-1]], names?, hot?: [ring, i], label? }` |
 | gauge | one value in a safe range | `{ v, min?, max, warn?, unit?, label? }` |
 | levels | several fast levels | `{ cols: [{ name, v: 0-1 }], n?, warn? }` |
 | logic | on and off, lined up | `{ rows: [{ name, v: [0, 1], hot? }], at?: index }` |
@@ -81,6 +105,14 @@ While someone points at an item, its value replaces the text in `.tag`, then the
 | Kind | Use for | Data |
 |---|---|---|
 | globe | routes between places; turns to the selected one | `{ places: [{ name, at: [lat, lon] }], routes: [{ name, from, to, done?: 0-1, hot? }], lat?, lon? }` |
+| daylight | the world with night over it | `{ hour: UTC, tilt?, places: [{ name, at: [lat, lon], hot? }] }` |
+| dome | the sky from below | `{ stars: [{ name?, az, alt, size? }], shapes?: [[i, j]], track?: [[az, alt]], label? }` |
+| massif | a hill in steps, cut open; put the cut row in a `trace` below | `{ z: [row][col], cut?: row, levels?, unit? }` |
+| wire | a turning model with notes on its parts | `{ verts: [[x, y, z]], edges: [[i, j]], hot?: [i], balls?, calls?: [{ at: i, name, text?, hot? }], still? }` |
+| cloud | a scan, and the slice in view | `{ points: [[x, y, z]], plane?: -1..1 }` |
+| heat | a smooth field; above `hot` turns hot | `{ z: [row][col 0-1], hot?, marks?, lines? }` |
+| hive | many alike things, packed | `{ v: [0-1], cols, hot?: index, at? }` |
+| regions | each place owns the nearest ground | `{ sites: [{ name, x, y, hot? }] }` |
 | radar | direction and distance from one point | `{ blips: [{ name, deg, r: 0-1, hot? }], rings? }` |
 | contour | ground, a route, named points | `{ z: [row][col], path?: [[x, y]], marks?: [{ name, x, y, hot? }], area?: [[x, y]], levels? }` |
 | blocks | a value for each square of a floor | `{ z: [row][col], mark?: [row, col], label?, unit? }` |
@@ -93,6 +125,8 @@ While someone points at an item, its value replaces the text in `.tag`, then the
 | Kind | Use for | Data |
 |---|---|---|
 | network | nodes with a level, and links | `{ nodes: [{ name, x, y, v?: 0-1, hot? }], links: [[i, j]] }` |
+| process | machines or jobs joined by pipes | `{ nodes: [{ name, x, y, text?, hot?, off? }], links: [[i, j]] }` |
+| phase | one value against another; small multiples with `cols` | `{ paths: [{ name, pts: [[x, y]], hot? }], cols?, mark? }` |
 | layers | every option per step, and the one taken | `{ layers: [[name]], path?: [index per layer], titles? }` |
 | arcs | pairs along an ordered list | `{ names, links: [[i, j, v]], hot?: name }` |
 | parallel | items across several measures | `{ axes: [{ name, min, max }], rows: [{ name, v: [], hot? }] }` |
@@ -108,7 +142,7 @@ While someone points at an item, its value replaces the text in `.tag`, then the
 2. **One panel leads.** Give the subject 6 columns and two rows (`w6 tall`). Fill the rest with 3 and 4 column panels.
 3. **Mix the shapes.** Put a round, a long, a gridded and a stacked drawing next to each other. Four bar charts in a row are a report, not a wall.
 4. **Panels share one selection.** Picking a flight, a server or a patient in one panel changes the others. A wall of unrelated charts is wallpaper.
-5. **Every panel answers a question the user has.** 6 to 9 panels is a working screen. More is for a gallery.
+5. **Every panel answers a question the user has.** 6 to 9 panels is a working screen. A room display takes 15 to 23, on the 12 x 7 frame in `walls.md`.
 6. **The number is the loudest text.** `.read` gives a thin 30 px number, `.read.big` 48 px, with a small mono label above and the unit after it.
 7. **Say it in words where someone must act.** The hot panel holds one sentence about what is wrong and the button that deals with it.
 
@@ -119,6 +153,15 @@ While someone points at an item, its value replaces the text in `.tag`, then the
 - `.reads > .read`: spans `.k` label, `.n` number, `.u` unit. `.bad` for a number out of range.
 - `table.rows`: small table; `tr.bad`, `tr[aria-selected="true"]`.
 - `ol.seq`: steps with `li.done`, `li.now`, `li.bad`.
+
+## Panels, walls and controls
+
+- `Helios.panel(host, { title, tag, kind, data, reads, rows, body, onPick })` builds title line, numbers, drawing and ranked rows in one call. Returns `{ el, inst, set({ data, reads, rows, alert }) }`.
+- `Helios.wall(host, [{ at: [col, row, w, h], ... }])` places panels on the 12 x 7 frame. See `walls.md`.
+- `Helios.log(ul, { max })` returns `{ add(text, { time, hot }) }`. It follows the newest line until the reader scrolls up.
+- `Helios.transport(div, { length, rate, start, name, label(i), onSeek(i) })`: play, step and drag. Feed every panel from the one position to replay an event.
+- `<label class="switch"><input type="checkbox" role="switch"><i></i>Pump</label>`
+- `<input type="range" class="fader" aria-label="Bass">`: set the style `--v` (0-1) on input to light the track.
 
 ## Redline
 
@@ -131,6 +174,7 @@ While someone points at an item, its value replaces the text in `.tag`, then the
 ## Pitfalls
 
 - Drawings that are off screen are not painted. For a full-page screenshot, make the viewport as tall as the page first.
+- `wire`, `cloud`, `tank`, `process` and `radar` move all the time. Two or three of them on a screen are enough.
 - Item names are their ids. Keep them unique within a drawing, or hover lights up two.
 - Pass 11 px or larger text only; the kit never draws smaller. Under about 240 px wide, use fewer items instead of smaller labels.
 - `trace`, `cells`, `globe` with a timer: use `{ jump: true }`, or every tick restarts the blend.

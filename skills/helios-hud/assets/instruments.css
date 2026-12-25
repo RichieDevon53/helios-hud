@@ -47,3 +47,45 @@ table.rows { width: 100%; border-collapse: collapse; font: 400 12px/18px "IBM Pl
 
 @media (max-width: 1100px) { .wall > *, .wall > .w2, .wall > .w4, .wall > .w5 { grid-column: span 6; } .wall > .w8, .wall > .w9, .wall > .w6 { grid-column: span 12; } }
 @media (max-width: 640px) { .wall { padding: 8px; gap: 8px; } .wall > *, .wall > [class] { grid-column: 1 / -1; } }
+
+/* Ranked rows: name, bar, number. */
+.ranks { display: grid; gap: 3px; font: 400 11px/16px "IBM Plex Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
+.ranks li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: 8px; align-items: center; color: var(--fg2); }
+.ranks span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranks i { height: 4px; background: linear-gradient(90deg, var(--accent) calc(var(--v) * 100%), var(--edge) 0); }
+.ranks .bad { color: var(--tension); } .ranks .bad i { --accent: var(--tension); }
+
+/* The 12 x 7 wall: square modules, small gaps, panels placed by hand. Below 1100 px it flows. */
+.wall.modular { gap: 6px; padding: 6px; grid-template-rows: repeat(7, minmax(0, 1fr)); aspect-ratio: 12 / 7; }
+.wall.modular > .inst { grid-column: var(--x) / span var(--w); grid-row: var(--y) / span var(--t); padding: 5px 8px 8px; gap: 5px; min-height: 0; overflow: hidden; }
+.wall.modular canvas { flex: 1 1 0; height: auto; min-height: 0; }
+.wall.modular .inst > header { gap: 8px; } .wall.modular .inst > header h2 { flex: 0 1 auto; max-width: 100%; } .wall.modular .inst > header .tag { flex: 1 1 0; text-align: right; }
+.wall.modular .slim .tag:not(.live) { display: none; } .wall.modular .slim .tag.live { flex: 0 0 auto; max-width: 80%; }
+.wall.modular .reads { gap: 2px 18px; flex: none; } .wall.modular .ranks { flex: none; } .wall.modular .read .n { font-size: 24px; line-height: 28px; }
+@media (max-width: 1100px) {
+  .wall.modular { grid-template-rows: none; aspect-ratio: auto; } .wall.modular > .inst { grid-column: span 6; grid-row: auto; padding: 10px 12px 12px; gap: 10px; }
+  .wall.modular canvas { flex: none; height: var(--h, 200px); }
+}
+@media (max-width: 640px) { .wall.modular > .inst { grid-column: 1 / -1; } }
+
+/* Log: newest line at the bottom. */
+.log { overflow: auto; min-height: 0; font: 400 11px/18px "IBM Plex Mono", Consolas, monospace; color: var(--fg3); }
+.log li { display: flex; gap: 10px; padding: 0 6px; } .log li:last-child { color: var(--fg); } .log time { flex: none; color: var(--fg3); } .log span { overflow-wrap: anywhere; }
+.log .bad, .log .bad time { color: var(--invert); background: var(--tension); }
+
+/* Switch: <label class="switch"><input type="checkbox" role="switch"><i></i>Name</label> */
+.switch { display: inline-flex; align-items: center; gap: 10px; min-height: 32px; cursor: pointer; font: 400 12px/18px "IBM Plex Mono", Consolas, monospace; color: var(--fg2); }
+.switch input { position: absolute; opacity: 0; width: 34px; height: 16px; margin: 0; }
+.switch i { position: relative; width: 34px; height: 16px; border: 1px solid var(--fg3); } .switch i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 12px; height: 10px; background: var(--fg3); }
+.switch :checked + i { border-color: var(--accent); } .switch :checked + i::after { left: 18px; background: var(--accent); }
+.switch :focus-visible + i { outline: 1px solid var(--accent); outline-offset: 3px; } .switch :disabled + i { opacity: 0.4; }
+
+/* Fader and scrubber: real range inputs. Set --v (0-1) from the value to light the track. */
+.fader, .transport input { appearance: none; margin: 0; background: none; cursor: pointer; --lit: linear-gradient(90deg, var(--accent) calc(var(--v, 0) * 100%), var(--strong) 0); }
+.fader { writing-mode: vertical-lr; direction: rtl; width: 32px; height: 120px; --lit: linear-gradient(0deg, var(--accent) calc(var(--v, 0) * 100%), var(--strong) 0); }
+.fader::-webkit-slider-runnable-track { width: 2px; background: var(--lit); } .fader::-moz-range-track { width: 2px; background: var(--lit); }
+.fader::-webkit-slider-thumb { appearance: none; width: 24px; height: 10px; margin-left: -11px; background: var(--fg); } .fader::-moz-range-thumb { width: 24px; height: 10px; border: 0; border-radius: 0; background: var(--fg); }
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .transport .btn { min-height: 30px; padding: 0 10px; } .transport input { flex: 1 1 120px; min-width: 80px; height: 30px; }
+.transport input::-webkit-slider-runnable-track { height: 2px; background: var(--lit); } .transport input::-moz-range-track { height: 2px; background: var(--lit); }
+.transport input::-webkit-slider-thumb { appearance: none; width: 6px; height: 18px; margin-top: -8px; background: var(--fg); } .transport input::-moz-range-thumb { width: 6px; height: 18px; border: 0; border-radius: 0; background: var(--fg); }
+@media (max-width: 720px) { .transport .btn, .switch { min-height: 44px; } }
