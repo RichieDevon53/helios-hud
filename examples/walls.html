@@ -17,7 +17,7 @@
 </head>
 <body>
 <div class="app">
-<header class="strip"><span class="brand">Walls</span><a class="mono soft" href="index.html">All samples</a><button class="btn push" id="new" type="button">New data</button></header>
+<header class="strip"><span class="brand">Walls</span><a class="mono soft" href="index.html">All samples</a><button class="btn push" id="run" type="button">Pause</button><button class="btn" id="new" type="button">New data</button></header>
 <main><div id="pick" role="group" aria-label="Wall"></div><p id="about"></p><div id="wall"></div></main>
 <footer class="strip"><span class="mono dim">Made-up data</span><button class="btn" id="copy" type="button">Copy this layout</button><div class="push" id="pal" data-palettes></div></footer>
 </div>
@@ -25,23 +25,51 @@
 <script src="../skills/helios-hud/assets/instruments.js"></script>
 <script src="../skills/helios-hud/assets/walls.js"></script>
 <script src="samples.js"></script>
+<script src="live.js"></script>
 <script>
 const $ = (id) => document.getElementById(id), keys = Object.keys(H.layouts); let live = [], now = "";
 const sumOf = (a) => a.reduce((t, v) => t + v, 0), last = (a) => a[a.length - 1];
 // Large numbers and ranked rows worked out from the data the drawing already has.
 function facts(kind, d, w, h) {
   const one = d.rows && d.rows[0], list = [d.items, d.rows, d.sites, d.groups, d.poles].filter(Array.isArray).flat().filter((r) => r.name), val = (r) => (Array.isArray(r.v) ? last(r.v) : r.v), nums = list.filter((r) => typeof val(r) === "number"), out = {};
-  const mine = { bars: () => [["Total", sumOf(d.v)], ["Highest", Math.max(...d.v), "", true]], globe: () => [["Routes", d.routes.length], ["Furthest along", Math.round(Math.max(...d.routes.map((r) => r.done)) * 100), "%"]], trace: () => [["Now", last(d.v), d.unit], ["Highest", Math.max(...d.v), d.unit, true]], candles: () => [["Price", last(d.rows)[3]], ["High", Math.max(...d.rows.map((r) => r[1]))]], massif: () => [["Cut at row", d.cut], ["Top of the cut", Math.max(...d.z[Math.round(d.cut)]), d.unit, true]], radar: () => [["In range", d.blips.length], ["Nearest", Math.min(...d.blips.map((b) => b.r)) * 50, "m"]], voxels: () => [["Layer", Math.ceil(d.done)]], pack: () => [["Tickets", sumOf(d.items.map((i) => i.v))], ["Customers", d.items.length]], dome: () => [["Stars", d.stars.length], ["Height", last(d.track)[1], "deg", true]], scatter: () => [["Items", d.points.length], ["Flagged", d.points.filter((p) => p.hot).length, "", true]], strip: () => [["Calls", sumOf(d.groups.map((g) => g.v.length))]], cells: () => [["Working", d.items.filter((i) => i.state === "ok").length]], network: () => [["Nodes", d.nodes.length], ["Links", d.links.length]], spectro: () => [["Columns", d.v.length]], tank: () => [], sankey: () => [["Total", sumOf(d.links.map((l) => l[2])), "TWh"]], mesh: () => [["Deepest wall", Math.max(...d.z.flat()), "m"], ["Slices", d.z.length]], cone: () => [["Days", d.next.length]], hive: () => [["Best", Math.max(...d.v) * 100, "%"]], flame: () => [["Total", d.root.v, "ms"]], drum: () => [["Peak", Math.max(...d.v), "", true]], treemap: () => [["Used", sumOf(d.items.map((i) => i.v)), "GB"]], blocks: () => [["Peak", Math.max(...d.z.flat()), "", true]], towers: () => [["Homes", sumOf(d.items.map((i) => i.v))], ["Highest", Math.max(...d.items.map((i) => i.v)), "", true]], slabs: () => [["Zones", d.items.length], ["Largest", Math.max(...d.items.map((i) => i.v)), "m2", true]] }[kind];
+  const mine = { bars: () => [["Total", sumOf(d.v)], ["Highest", Math.max(...d.v), "", true]], globe: () => [["Routes", d.routes.length], ["Furthest along", Math.round(Math.max(...d.routes.map((r) => r.done)) * 100), "%"]], trace: () => [["Now", last(d.v), d.unit], ["Highest", Math.max(...d.v), d.unit, true]], candles: () => [["Price", last(d.rows)[3]], ["High", Math.max(...d.rows.map((r) => r[1]))]], massif: () => [["Cut at row", Math.round(d.cut)], ["Top of the cut", Math.max(...d.z[Math.round(d.cut)]), d.unit, true]], radar: () => [["In range", d.blips.length], ["Nearest", Math.min(...d.blips.map((b) => b.r)) * 50, "m"]], voxels: () => [["Layer", Math.ceil(d.done)]], pack: () => [["Tickets", sumOf(d.items.map((i) => i.v))], ["Customers", d.items.length]], dome: () => [["Stars", d.stars.length], ["Height", last(d.track)[1], "deg", true]], scatter: () => [["Items", d.points.length], ["Flagged", d.points.filter((p) => p.hot).length, "", true]], strip: () => [["Calls", sumOf(d.groups.map((g) => g.v.length))]], cells: () => [["Working", d.items.filter((i) => i.state === "ok").length]], network: () => [["Nodes", d.nodes.length], ["Links", d.links.length]], spectro: () => [["Columns", d.v.length]], tank: () => [], sankey: () => [["Total", sumOf(d.links.map((l) => l[2])), "TWh"]], mesh: () => [["Deepest wall", Math.max(...d.z.flat()), "m"], ["Slices", d.z.length]], cone: () => [["Days", d.next.length]], swarm: () => [["Units", d.points.length], ["Unit " + (d.hot + 1), d.points[d.hot][1] * 100, "m", true]], strata: () => [["Layers", d.layers.length]], chamber: () => [["Tracks", d.n]], barbs: () => [["Top wind", Math.max(...d.rows.map((r) => r.kt)), "kt"]], ladder: () => [["Rungs", d.rungs.length]], hourglass: () => [["Left", (1 - d.v) * 100, "%"]], loops: () => [["Times", d.k]], automaton: () => [["Line", Math.floor(d.row)]], planets: () => [["Bodies", d.items.length]], wake: () => [["Shedding", 0.202, "Hz"]], quake: () => [["Stations", d.stations.length], ["Nearest", Math.min(...d.stations.map((q) => q.km)), "km"]], hive: () => [["Best", Math.max(...d.v) * 100, "%"]], flame: () => [["Total", d.root.v, "ms"]], drum: () => [["Peak", Math.max(...d.v), "", true]], treemap: () => [["Used", sumOf(d.items.map((i) => i.v)), "GB"]], blocks: () => [["Peak", Math.max(...d.z.flat()), "", true]], towers: () => [["Homes", sumOf(d.items.map((i) => i.v))], ["Highest", Math.max(...d.items.map((i) => i.v)), "", true]], slabs: () => [["Zones", d.items.length], ["Largest", Math.max(...d.items.map((i) => i.v)), "m2", true]] }[kind];
   if (mine && h > 1) out.reads = mine().slice(0, w > 1 ? 2 : 1);
-  if (nums.length > 2 && h > 2 && !["ridges", "strip", "lanes", "boxes", "cells", "bullet", "horizon", "parallel", "profile", "logic"].includes(kind)) out.rows = nums.sort((a, b) => val(b) - val(a)).slice(0, Math.min(6, h + 1)).map((r) => ({ name: r.name, v: val(r), hot: !!r.hot }));
+  if (nums.length > 2 && h > 2 && !["ridges", "strip", "lanes", "boxes", "cells", "bullet", "horizon", "parallel", "profile", "logic", "planets", "strata", "sweep", "turbines", "network"].includes(kind)) out.rows = nums.sort((a, b) => val(b) - val(a)).slice(0, Math.min(6, h + 1)).map((r) => ({ name: r.name, v: val(r), hot: !!r.hot }));
+  const top3 = (l) => l.slice(0, 5), hotAt = (l) => l.findIndex((q) => q.hot);
+  if (w * h >= 6 && h > 2) { if (kind === "globe") out.table = { cols: ["Ship", "From", "To", "Done %"], rows: top3(d.routes).map((r) => [r.name, r.from, r.to, Math.round(r.done * 100)]), now: hotAt(d.routes) }; if (kind === "field") out.table = { cols: ["Place", "x", "y", "Pull"], rows: top3(d.poles).map((p) => [p.name, p.x.toFixed(2), p.y.toFixed(2), p.q]), now: hotAt(d.poles) }; if (kind === "radar" && w > 2) out.table = { cols: ["Phone", "Bearing", "Metres"], rows: top3(d.blips).map((p) => [p.name, Math.round(p.deg), Math.round(p.r * 50)]), now: hotAt(d.blips) }; if (kind === "process" && w > 1) out.foot = [d.nodes.length + " machines", d.nodes.filter((n) => n.hot).length + " down"]; if (out.table) delete out.rows; }
   return out;
 }
+// Panels that explain another panel: the first moves, the second follows. [layout, leading kind, following kind, how]
+const Links = {
+  section: ["massif", "trace", (d) => ({ v: d.z[Math.round(d.cut)], unit: " m", min: 0, max: 260, now: null }), (d) => "Cut at " + Math.round(d.cut) + ", as seen from the side"],
+  scout: ["contour", "trace", (d, was) => ({ ...was, limit: null, unit: " m", min: 0, max: 1.6, v: Array.from({ length: 60 }, (_, i) => { const p = d.path, q = (i / 59) * (p.length - 1), k = Math.min(p.length - 2, Math.floor(q)), x = p[k][0] + (p[k + 1][0] - p[k][0]) * (q - k), y = p[k][1] + (p[k + 1][1] - p[k][1]) * (q - k); return d.z[Math.min(33, Math.max(0, Math.round(y * 33)))][Math.min(45, Math.max(0, Math.round(x * 45)))]; }), now: (d.go || 0) * 59, x: ["start", "end"] }), () => "Ground under the route"],
+  exchange: ["segments", "gantt", (d, was) => ({ ...was, now: ((6000 - d.text.split(":").reduce((t, v) => t * 60 + +v, 0)) / 20) % 30 }), () => "Station build"],
+  survey: ["towers", "bars", (d) => ({ v: d.items.map((i) => i.v), hot: d.items.findIndex((i) => i.hot) }), () => "Homes, the same order"],
+  orbit: ["globe", "bullet", (d) => ({ unit: "%", max: 100, rows: d.routes.map((r) => ({ name: r.name, v: r.done * 100, hot: !!r.hot })) }), () => "Way covered"],
+};
+let clocks = [], jobs = [], moving = !H.still; H.pause(false);
 function show(name) {
-  now = name; const L = H.layouts[name]; live.forEach((p) => p.inst && p.inst.destroy());
-  live = H.wall($("wall"), L.panels.map(([x, y, w, h, kind]) => { const s = Samples[kind], data = s.data(); return { at: [x, y, w, h], kind, title: s.title, tag: s.tag, data, ...facts(kind, data, w, h) }; }));
+  now = name; const L = H.layouts[name]; clocks.forEach((b) => b.stop()); live.forEach((p) => p.inst && p.inst.destroy());
+  const link = Links[name], follow = link ? L.panels.findIndex((p) => p[4] === link[1]) : -1;
+  live = H.wall($("wall"), L.panels.map(([x, y, w, h, kind], i) => { const s = Samples[kind], data = s.data(), m = Live[kind]; return { at: [x, y, w, h], kind, title: s.title, tag: s.tag, data, beat: !!(m && m.every) && i !== follow, ...facts(kind, data, w, h) }; }));
+  clocks = []; jobs = [];
+  const drive = (i, kind) => {
+    const [, , w, h] = L.panels[i], m = Live[kind], p = live[i]; p.kind = kind; if (!m || i === follow) return; const lead = link && kind === link[0] && !jobs.led;
+    const pass = () => { if (!lead) return; const f = live[follow], d = link[2](p.inst.data, f.inst.data); f.inst.set(d, { jump: true }); if (!jobs.led) { jobs.led = true; f.inst.tag("follows " + p.el.querySelector("h2").textContent.toLowerCase()); } f.el.querySelector("h2").textContent = link[3](p.inst.data); };
+    if (lead) pass();
+    if (m.every) clocks.push(H.beat({ every: m.every, bar: p.bar, hold: p.el, on() { if (p.kind !== kind) return; const d = m.run(p.inst.data); p.set({ data: d, ...facts(kind, d, w, h) }); pass(); } }));
+    else jobs.push({ gap: 1 / m.hz, due: Math.random() / m.hz, says: 0, on(t) { if (p.kind !== kind) return; const d = m.run(p.inst.data, t); p.inst.set(d, { jump: true }); if (t - this.says > 0.8) { this.says = t; const f = facts(kind, d, w, h); if (f.reads || f.rows) p.set(f); } pass(); } });
+  };
+  L.panels.forEach((q, i) => drive(i, q[4]));
+  // The incident wall changes phase: the main scene is replaced every 30 seconds.
+  if (name === "incident") { const phase = [["heat", "Signals near the source"], ["tunnel", "Search depth"], ["globe", "Point of origin"]], main = L.panels.findIndex((q) => q[4] === "globe"); clocks.push(H.beat({ every: 30, on(i) { const [kind, title] = phase[(i - 1) % 3], data = Samples[kind].data(); live[main].swap({ kind, title, tag: "phase " + ((i % 3) + 1) + " of 3", data }); drive(main, kind); } })); }
+  if (!moving) clocks.forEach((b) => b.pause());
   $("about").textContent = L.about + ". " + L.panels.length + " panels."; [...$("pick").children].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === name))); history.replaceState(null, "", "#" + name);
   if (name === "incident") H.use("redline"); else if (document.documentElement.dataset.palette === "redline") H.use(base); $("pal").hidden = name === "incident";
 }
+let T = 0; H.loop((dt) => { if (!moving) return false; T += dt; jobs.forEach((j) => { if ((j.due -= dt) <= 0) { j.due = Math.max(0, j.due + j.gap); j.on(T); } }); return true; });
+const run = (on) => { moving = on; H.pause(!on); clocks.forEach((b) => (on ? b.play() : b.pause())); $("run").textContent = on ? "Pause" : "Play"; H.wake(); };
+$("run").onclick = () => run(!moving); $("run").textContent = moving ? "Pause" : "Play";
 const base = document.documentElement.dataset.palette === "redline" ? "graphite" : document.documentElement.dataset.palette;
 keys.forEach((k, i) => { const b = document.createElement("button"); b.type = "button"; b.dataset.k = k; b.textContent = two(i + 1) + " " + k; b.onclick = () => show(k); $("pick").append(b); });
 $("new").onclick = () => H.layouts[now].panels.forEach(([, , w, h, kind], i) => { const data = Samples[kind].data(); live[i].set({ data, ...facts(kind, data, w, h) }); });

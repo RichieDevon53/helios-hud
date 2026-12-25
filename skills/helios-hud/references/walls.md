@@ -11,7 +11,8 @@ How to build a screen that looks like the 11 reference videos the instruments ca
 5. **A panel is a stack, not a chart.** Title line, one to three thin large numbers, the drawing, then ranked rows with thin bars. `Helios.panel` builds this.
 6. **No two neighbours share a shape.** Round beside gridded, lines beside solids, a table beside a scene.
 7. **Colour is rationed.** About 80% ground, 12% teal, 6% grey and white, 2% orange. Orange marks one item in a panel, and many panels have none. Cream is a rare fourth: a second signal, a sun, sand.
-8. **Everything moves a little, at different speeds.** A beam turns, a trace advances, a selection steps through a list every 1 to 3 seconds and its numbers print out. The frame never moves.
+8. **About a third runs, a third steps, a third waits.** Steps come every 3, 6 or 12 seconds. The frame never moves. Panels follow each other. Timings and the eight movements are in `details.md`.
+9. **The small print is there.** Two-part titles, dim units, leader lines, tracks behind bars, a bar that counts to the next change. Also in `details.md`.
 
 The videos use text of about 6 px. Do not copy that: 11 px is the floor here, so give text fewer places instead.
 
@@ -40,14 +41,14 @@ Steps:
 1. Name the subject and give it the large scene.
 2. Pick the layout below whose scene and columns fit. Keep its shapes and swap the drawings for ones that answer the user's questions (`instruments.md`).
 3. Write one selection and pass it to every panel through `onPick`, `select` and `set`.
-4. Start one timer for live data and call `set(next, { jump: true })` for signals.
+4. Set it in motion with `Helios.beat` for steps and `set(next, { jump: true })` for signals, let at least one panel follow another, and add a Pause button (`Helios.pause`). See `details.md`.
 5. Check at the real screen size. A module needs 110 px, so a wall needs a window about 1300 px wide. Under 1100 px it flows into two columns by itself, under 640 px into one.
 
 A wall of 15 to 23 panels is for a room or a second monitor, where people watch. For a page where people work, take the frame and the panel stack but use 6 to 9 panels.
 
 ## The 11 layouts
 
-"Shown" is what the reference had in its panels, and it is the list to draw ideas from. "Move" is what to copy in motion.
+"Shown" is a summary; `panels.md` lists every panel with its small parts, its place and the drawing to use. "Move" is what to copy in motion.
 
 **survey** - Terrain, towers, field lines. Shown: moon phase with a month strip and tide curves, block terrain with a flight arc, a table of flights with progress bars, a city of cylinders with one red, a column of planets, packed circles, a DNA strip, a share rose, a tower built in layers, magnetic field lines, a brain-wave column, replay buttons beside a schedule. Move: the tower gains a layer, the layer in progress is red.
 
@@ -69,19 +70,14 @@ A wall of 15 to 23 panels is for a room or a second monitor, where people watch.
 
 **launch** - A checklist beside the way ahead. Shown: countdown with a checklist where the current step is filled, terrain flown over along a red path, burn curves, folded horizon rows, a ground track, a large treemap, a tall thermal strip with a scale, signal dots, an eye pattern, a space-filling curve, nearest-site areas, a neural net with one path, an order book, a molecule, a sorting run as a tall wedge, a docking cross, a radio dial, a population pyramid. Move: the checklist steps down once a second and the scene answers it.
 
-**incident** - Redline. Shown: a dotted globe held by stations, a profiler column, a map narrowing to a point of origin, feature maps, a self-organising honeycomb, a countdown, a key search strip, a terminal, waterfalls in red and blue, a filling context window, an attention grid, a decision tree. Move: this is the only wall that rearranges itself. Every 10 to 15 seconds it enters a new phase, one panel floods solid red for a moment, and panels are replaced. Use that for real phases only: detected, locating, decided.
+**incident** - Redline. Shown: a dotted globe held by stations, a profiler column, a map narrowing to a point of origin, feature maps, a self-organising honeycomb, a countdown, a key search strip, a terminal, waterfalls in red and blue, a filling context window, an attention grid, a decision tree. Move: this is the only wall that rearranges itself. At 30 and 60 seconds the main scene is replaced, and in between single panels flood solid red for a moment and change (`panel.swap`). Use that for real phases only: detected, locating, decided.
 
 ## Not drawn, and what to use
 
 | In the videos | Use |
 |---|---|
-| hourglass, tape reels | `tank`, `transport` |
-| DNA, molecule, crystal, gimbal, polyhedron, brain | `wire` with your own `verts` and `edges`, `balls` for atoms |
-| Rubik's cube, galaxy, fingerprint, snowflake, spirograph | nothing; they show off and answer no question |
-| QR and bar codes | a proper code library; `stripes` for the look |
-| tournament, cluster tree | `tree` |
-| ladder logic, circuit board, signal plan | `process`, `logic` |
-| wind barbs, swirls | `field`, `lanes` |
-| planets in a column, train of moons | `metro`, `moon` |
-| pendulums, attractors, orbits of a system | `phase` |
-| terminal, departures, roster | `Helios.log`, `table.rows` |
+| QR and bar codes that must scan | a proper code library; `stripes` for the look |
+| circuit board, signal plan | `process`, `gantt` |
+| lift shafts | `metro`, one per shaft |
+| terminal, departures, roster | `Helios.log`, `table` |
+| letters that fall, space-filling curve, eye pattern | nothing; they need a drawing of their own |

@@ -1,6 +1,6 @@
 # Instruments
 
-74 drawings in `assets/instruments.js`. Each takes plain data, scales to its canvas, follows the palette, animates between data sets, and answers hover and arrow keys. Look here before drawing a chart by hand.
+103 drawings in `assets/instruments.js`. Each takes plain data, scales to its canvas, follows the palette, animates between data sets, and answers hover and arrow keys. Look here before drawing a chart by hand.
 
 ## Set up
 
@@ -35,13 +35,13 @@ While someone points at an item, its value replaces the text in `.tag`, then the
 | Kind | Use for | Data |
 |---|---|---|
 | bullet | actual against target; a miss turns hot by itself | `{ rows: [{ name, v, target?, hot? }], max?, unit? }` |
-| waterfall | how a start value became an end value | `{ start: { name, v }, steps: [{ name, v }], end: "Close", unit? }` |
+| waterfall | how a start value became an end value | `{ start: { name, v }, steps: [{ name, v }], end: "Close", unit?, shown?: bars so far }` |
 | slope | two moments; the biggest mover is hot | `{ left, right, rows: [{ name, a, b, hot? }] }` |
 | treemap | shares with many parts | `{ items: [{ name, v, hot? }], unit? }` |
 | pack | many sizes, no order | `{ items: [{ name, v, hot? }] }` |
 | seats | counted units and a line to cross | `{ groups: [{ name, n, hot? }], need?, label? }` |
 | pyramid | two groups, mirrored | `{ left, right, rows: [{ name, a, b, hot? }] }` |
-| bars | plain columns with one hot | `{ v: [], hot?: index, limit?, line?: [], x?, at?, unit? }` |
+| bars | plain columns with one hot | `{ v: [], hot?: index, ghost?: [], limit?, line?: [], x?, at?, unit? }` |
 | scatter | two measures, size as a third | `{ points: [{ name, x: 0-1, y: 0-1, r?: 0-1, hot? }], xName?, yName? }` |
 | boxes | spread per group, and strays | `{ groups: [{ name, v: [], hot? }], unit? }` |
 | strip | every event as a dot | `{ groups: [{ name, v: [0-1] }], limit?: 0-1 }` |
@@ -65,7 +65,7 @@ While someone points at an item, its value replaces the text in `.tag`, then the
 
 | Kind | Use for | Data |
 |---|---|---|
-| trace | one signal with a limit | `{ v: [], limit?, below?: true, min?, max?, unit?, at?: [labels], x? }` |
+| trace | one signal with a limit | `{ v: [], limit?, below?: true, now?: index, min?, max?, unit?, at?: [labels], x? }` |
 | lines | two to four lines on one scale | `{ series: [{ name, v: [], hot? }], fill?, min?, max?, x? }` |
 | lanes | several signals, a lane each | `{ rows: [{ name, v: [], hot? }], step?, x? }` |
 | wave | loudness or activity, mirrored | `{ v: [0-1], at?: 0-1, from?, to? }` |
@@ -114,7 +114,7 @@ While someone points at an item, its value replaces the text in `.tag`, then the
 | hive | many alike things, packed | `{ v: [0-1], cols, hot?: index, at? }` |
 | regions | each place owns the nearest ground | `{ sites: [{ name, x, y, hot? }] }` |
 | radar | direction and distance from one point | `{ blips: [{ name, deg, r: 0-1, hot? }], rings? }` |
-| contour | ground, a route, named points | `{ z: [row][col], path?: [[x, y]], marks?: [{ name, x, y, hot? }], area?: [[x, y]], levels? }` |
+| contour | ground, a route, named points | `{ z: [row][col], path?: [[x, y]], marks?: [{ name, x, y, hot? }], area?: [[x, y]], go?: 0-1 travelled, levels? }` |
 | blocks | a value for each square of a floor | `{ z: [row][col], mark?: [row, col], label?, unit? }` |
 | towers | amounts at places on a floor plan | `{ items: [{ name, x, y, v, hot? }], unit? }` |
 | orbit | things that repeat, due at the top | `{ bodies: [{ name, r: 0-1, turn: 0-1, hot? }], centre?, due? }` |
@@ -133,6 +133,36 @@ While someone points at an item, its value replaces the text in `.tag`, then the
 | profile | strengths and gaps of two or three things | `{ axes: [name], rows: [{ name, v: [], hot? }], max? }` |
 | tree | the path from a cause to the result | `{ root: { name, hot?, kids?: [] } }` |
 | field | pull between givers (+) and takers (-) | `{ poles: [{ name, x, y, q, hot? }] }` |
+
+**Figures: what gives a wall its character**
+
+Most of these move by themselves. They earn their place when they carry a value (sand left, layers settled, wind per height). One or two per screen is enough; the rest should answer questions.
+
+| Kind | Use for | Data |
+|---|---|---|
+| hourglass | time running out | `{ v: 0-1 gone }` |
+| reels | how much moved from one side to the other | `{ v: 0-1, back? }` |
+| helix | a sequence of pairs, one being read | `{ pairs: ["AT"], at?: index }` |
+| ladder | what must be true before something switches on | `{ rungs: [{ out, on: [0, 1], or?: 0 or 1, hot? }] }` |
+| bracket | who went through, from both sides | `{ left: [[names], [winners], ...], right, winner? }`, null = undecided |
+| barbs | direction and strength per height | `{ rows: [{ name, deg, kt, hot? }] }` |
+| turbines | machines at their own speed | `{ items: [{ name, rpm, v: 0-1, hot? }] }` |
+| planets | bodies in order, each with its progress | `{ items: [{ name, r: 0-1, v: 0-1, tone?: "warm", hot? }] }` |
+| strata | what settled, in order | `{ layers: [{ name, grain: 0-1, h, hot? }], falling? }` |
+| search | looking for a way through | `{ cols, wall: [0, 1], seen: [cells in order], path?, from, to }` |
+| swarm | things in the air, tied to the ground | `{ points: [[x, y up, z]], hot?: index, label? }` |
+| quake | two waves reaching stations | `{ stations: [{ name, deg, km }], max, every? }` |
+| sweep | a monitor whose beam rewrites the line | `{ rows: [{ name, v: [], tone?, hot? }], secs? }` |
+| fingerprint | a scan and the points it found | `{ v: 0-1, points: [[x, y]] }` |
+| dial | words on rings, the chosen one on top | `{ rings: [[words]], hot?: [ring, index], label? }` |
+| gimbal | three turns at once | `{ yaw, pitch, roll }` |
+| solid | a lit solid | `{ ...Helios.shapes.icosa, hot?: face }`, also `star` |
+| molecule | balls and sticks | `{ hot?: [atom, atom], calls? }`, or your own `verts, edges, balls` |
+| wake | flow round a post | `{ speed? }` |
+| automaton | a pattern where each line follows from the last | `{ rule, cols, row }` |
+| seeds, snowflake | growth | `{ n, max }`, `{ v: 0-1, twigs: [[at, length]] }` |
+| galaxy, halftone, chamber | many small things | `{ marks? }`, `{ light? }`, `{ n, hot? }` |
+| pendulums, loops, tunnel, cube | rhythm, pattern, depth, progress | `{ n, hot? }`, `{ k }`, `{ rings: [[0-1]] }`, `{ }` |
 
 `x` and `y` positions run from 0 to 1.
 
@@ -156,12 +186,14 @@ While someone points at an item, its value replaces the text in `.tag`, then the
 
 ## Panels, walls and controls
 
-- `Helios.panel(host, { title, tag, kind, data, reads, rows, body, onPick })` builds title line, numbers, drawing and ranked rows in one call. Returns `{ el, inst, set({ data, reads, rows, alert }) }`.
+- `Helios.panel(host, { title, tag, kind, data, reads, rows, body, onPick })` builds title line, numbers, drawing and ranked rows in one call. Also takes `table: { cols, rows, now?, bad? }`, `foot: [left, right]` and `beat: true`. Returns `{ el, inst, bar, set({ data, reads, rows, table, foot, alert }), swap({ kind, data, title }) }`.
 - `Helios.wall(host, [{ at: [col, row, w, h], ... }])` places panels on the 12 x 7 frame. See `walls.md`.
 - `Helios.log(ul, { max })` returns `{ add(text, { time, hot }) }`. It follows the newest line until the reader scrolls up.
 - `Helios.transport(div, { length, rate, start, name, label(i), onSeek(i) })`: play, step and drag. Feed every panel from the one position to replay an event.
 - `<label class="switch"><input type="checkbox" role="switch"><i></i>Pump</label>`
 - `<input type="range" class="fader" aria-label="Bass">`: set the style `--v` (0-1) on input to light the track.
+
+- Motion: `Helios.beat`, `Helios.count`, `Helios.pause`. See `details.md`.
 
 ## Redline
 
@@ -174,7 +206,7 @@ While someone points at an item, its value replaces the text in `.tag`, then the
 ## Pitfalls
 
 - Drawings that are off screen are not painted. For a full-page screenshot, make the viewport as tall as the page first.
-- `wire`, `cloud`, `tank`, `process` and `radar` move all the time. Two or three of them on a screen are enough.
+- `wire`, `cloud`, `tank`, `process` and `radar` move all the time. Two or three of them on a working screen are enough.
 - Item names are their ids. Keep them unique within a drawing, or hover lights up two.
 - Pass 11 px or larger text only; the kit never draws smaller. Under about 240 px wide, use fewer items instead of smaller labels.
 - `trace`, `cells`, `globe` with a timer: use `{ jump: true }`, or every tick restarts the blend.

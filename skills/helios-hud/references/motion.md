@@ -28,7 +28,8 @@ Each element starts when its tier becomes visible; hide it again only 8 px below
 
 - First appearance: 700 ms, easeOutQuart. Things grow from their own origin (bars from the base, routes from the start, wedges from twelve o'clock), staggered across the drawing.
 - New data: 450 ms, every number eases from its old value. Labels do not move unless their item does.
-- Only a scan loops (radar beam). Everything else stops when it has nothing new to say, and off screen nothing is painted.
+- On a working page only a scan loops (radar beam); everything else stops when it has nothing new to say. On a wall people watch, use the rhythm in `details.md`.
+- Off screen nothing is painted.
 
 ## Fisheye list
 

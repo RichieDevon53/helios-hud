@@ -68,6 +68,15 @@ table.rows { width: 100%; border-collapse: collapse; font: 400 12px/18px "IBM Pl
 }
 @media (max-width: 640px) { .wall.modular > .inst { grid-column: 1 / -1; } }
 
+/* Small print of a panel: two notes at the foot, a marked row, and the bar that counts to the next step. */
+.inst > footer { display: flex; justify-content: space-between; gap: 12px; margin-top: auto; font: 400 11px/14px "IBM Plex Mono", Consolas, monospace; color: var(--fg3); white-space: nowrap; overflow: hidden; }
+.inst > footer span:last-child:not(:first-child) { color: var(--accent); }
+.rows tr.now td { color: var(--fg); background: var(--focus); } .rows tr.now td:first-child { box-shadow: inset 2px 0 var(--tension); padding-left: 8px; } .rows tr.now.bad td { color: var(--tension); }
+.beat { position: absolute; left: 8px; right: 8px; bottom: 2px; height: 2px; background: linear-gradient(90deg, var(--accent) calc(var(--v, 0) * 100%), var(--edge) 0); } .inst.alert .beat { --accent: var(--tension); }
+.inst.flood::after { content: ""; position: absolute; inset: 0; background: var(--accent); pointer-events: none; animation: flood 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; } @keyframes flood { 25% { opacity: 0.85; } to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .inst.flood::after { display: none; } }
+.wall.modular table.rows { flex: none; font-size: 11px; line-height: 15px; } .wall.modular .rows td { padding-block: 1px; } .wall.modular .rows th { padding-bottom: 1px; }
+
 /* Log: newest line at the bottom. */
 .log { overflow: auto; min-height: 0; font: 400 11px/18px "IBM Plex Mono", Consolas, monospace; color: var(--fg3); }
 .log li { display: flex; gap: 10px; padding: 0 6px; } .log li:last-child { color: var(--fg); } .log time { flex: none; color: var(--fg3); } .log span { overflow-wrap: anywhere; }

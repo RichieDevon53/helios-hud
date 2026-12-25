@@ -25,7 +25,13 @@ Helios.wall(element, [
 ]);
 ```
 
-## 74 instruments
+## It moves
+
+The rhythm was measured in real control-room footage: about a third of a wall runs, a third steps every 3, 6 or 12 seconds, a third waits. Panels follow each other, so the cut through a hill draws the profile below it. A thin bar counts down to each change, a panel waits while you point at it, and one button pauses everything.
+
+![A hill, the cut through it, and the profile that follows](docs/wall-section.png)
+
+## 103 instruments
 
 Globes, contour maps, flows, folded signals, seven-segment clocks, networks. Each one takes plain data, follows the palette, moves from old values to new ones, and answers the mouse and the arrow keys.
 
@@ -96,6 +102,8 @@ Then ask for it by name:
 | [motion.md](skills/helios-hud/references/motion.md) | Easing rates, print-out text, the fisheye list, the lens, and wires |
 | [instruments.md](skills/helios-hud/references/instruments.md) | Which drawing answers which question, the data each one takes, and how to compose a wall |
 | [walls.md](skills/helios-hud/references/walls.md) | What makes a dense wall work, the 11 layouts, and what each one is good for |
+| [details.md](skills/helios-hud/references/details.md) | The small print of a panel, the eight movements and their timings |
+| [panels.md](skills/helios-hud/references/panels.md) | An inventory of every panel in the 11 walls and the drawing to use for each |
 | [desktop-app.md](skills/helios-hud/references/desktop-app.md) | Panels, overlays, fonts, and switching palettes in a desktop app |
 
 The code comes with the skill, in [assets](skills/helios-hud/assets): `helios.css` and `helios.js` for the shell, lists and motion, `instruments.css` and `instruments.js` for the panels, controls and drawings, `walls.js` for the layouts. For a desktop app, see [Vizor](https://github.com/RichieDevon53/Vizor), a Windows tray app in this style.

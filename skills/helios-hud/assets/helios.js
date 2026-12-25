@@ -10,15 +10,17 @@
 
   /* ---- one frame loop that sleeps when nothing moves ---- */
   const jobs = [];
-  let running = false, last = 0;
+  let running = false, last = 0, inside = false, again = false;
   function frame(t) {
     const dt = clamp((t - last) / 1000, 0, 0.05); // the first frame can carry a time before wake()
-    last = t; running = false;
+    last = t; inside = true; again = false;
     let busy = false;
     for (const f of jobs) if (f(dt, t)) busy = true;
-    if (busy && !running) { running = true; requestAnimationFrame(frame); }
+    inside = false; running = busy || again;
+    if (running) requestAnimationFrame(frame);
   }
-  function wake() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
+  // Called from inside a frame it only asks for one more, so the clock is not reset.
+  function wake() { if (inside) again = true; else if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
   function loop(f) { jobs.push(f); wake(); }
 
   /* ---- palettes ---- */
