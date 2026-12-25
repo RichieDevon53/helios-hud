@@ -23,8 +23,28 @@
 
 The text variants of fg-muted are our adjustment, not source values.
 
+## Two more palettes
+
+Our own, tuned by eye to a set of instrument-wall reference videos. Same token names, in `assets/helios.css`.
+
+| Token | Graphite | Redline |
+|---|---|---|
+| canvas-bg | #111111 | #150e0d |
+| surface / focus / muted | #141515 / #1b2022 / #0e0f0f | #1a1110 / #2a1512 / #120b0a |
+| fg / secondary / muted | #f1f3f3 / #b5bcbe / #879093 | #fff1ec / #dfb1a5 / #b07c70 |
+| border / strong | #262a2b / #444b4d | #3a1d18 / #6b2c22 |
+| accent | #2fb0d2 | #ff4b2b |
+| tension | #ff5420 | #ffd2b8 |
+| inflow | #f0deb0 | #79b7dc |
+| radius | 0 | 0 |
+
+Graphite is the default for a wall of data: neutral ground, teal volume, one orange mark. Redline is a state of the screen, see `instruments.md`.
+
+Drawings mix the rest from these: deep = 28% accent on the ground, mid = 58%, grey = 38% fg, ash = 20% fg. `Helios.inks()` returns them.
+
 ## Type
 
+- Large numbers: Space Grotesk 300, 30 or 48 px, tracking -0.02em. The thin number beside heavy small labels is a signature of the look.
 - Space Grotesk 400-700; card title 600, tracking -0.01em, large title -0.02em. Body 13/18.
 - IBM Plex Mono 400-600, tabular numbers. Uppercase labels: tracking 0.08em, header title 0.12em weight 600.
 - Icons: Material Symbols Rounded, weight 300.

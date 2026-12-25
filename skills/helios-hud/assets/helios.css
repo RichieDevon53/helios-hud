@@ -1,4 +1,5 @@
 /* Helios HUD: tokens and parts shared by the samples. Palette = data-palette on <html>. */
+@font-face { font-family: "Space Grotesk"; font-weight: 300; src: url(fonts/SpaceGrotesk-Light.ttf); font-display: swap; }
 @font-face { font-family: "Space Grotesk"; font-weight: 400 500; src: url(fonts/SpaceGrotesk-Medium.ttf); font-display: swap; }
 @font-face { font-family: "Space Grotesk"; font-weight: 600 700; src: url(fonts/SpaceGrotesk-Bold.ttf); font-display: swap; }
 @font-face { font-family: "IBM Plex Mono"; font-weight: 400; src: url(fonts/IBMPlexMono-Regular.ttf); font-display: swap; }
@@ -21,6 +22,20 @@
   --fg: #f7f7f3; --fg2: #b7bdc6; --fg3: #8a919b; --invert: #0b0c0f;
   --border: #252932; --strong: #444b59; --accent: #ff4f1f; --tension: #e5b94e; --inflow: #cfd6e0;
   --grid: 205, 210, 220; --edge: #21252d; --r: 4px;
+}
+/* Graphite: the instrument wall. Teal volume, grey context, one orange mark. */
+:root[data-palette="graphite"] {
+  --bg: #111111; --surface: #141515; --focus: #1b2022; --muted: #0e0f0f;
+  --fg: #f1f3f3; --fg2: #b5bcbe; --fg3: #879093; --invert: #0b0d0d;
+  --border: #262a2b; --strong: #444b4d; --accent: #2fb0d2; --tension: #ff5420; --inflow: #f0deb0;
+  --grid: 190, 200, 204; --edge: #212526; --r: 0px;
+}
+/* Redline: a state of the whole screen, not a taste. On while an incident is open; the pale mark is the thing to look at. */
+:root[data-palette="redline"] {
+  --bg: #150e0d; --surface: #1a1110; --focus: #2a1512; --muted: #120b0a;
+  --fg: #fff1ec; --fg2: #dfb1a5; --fg3: #b07c70; --invert: #150e0d;
+  --border: #3a1d18; --strong: #6b2c22; --accent: #ff4b2b; --tension: #ffd2b8; --inflow: #79b7dc;
+  --grid: 255, 120, 96; --edge: #321a16; --r: 0px;
 }
 
 * { box-sizing: border-box; }

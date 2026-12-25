@@ -24,6 +24,12 @@ Each element starts when its tier becomes visible; hide it again only 8 px below
 - Rows fade 90 ms. Stagger 24-35 ms per item.
 - easeOutQuad = 1-(1-t)^2, easeOutQuart = 1-(1-t)^4.
 
+## Drawings
+
+- First appearance: 700 ms, easeOutQuart. Things grow from their own origin (bars from the base, routes from the start, wedges from twelve o'clock), staggered across the drawing.
+- New data: 450 ms, every number eases from its old value. Labels do not move unless their item does.
+- Only a scan loops (radar beam). Everything else stops when it has nothing new to say, and off screen nothing is painted.
+
 ## Fisheye list
 
 Total height is fixed: n * base + one spare budget. The focused row takes the budget; more height reveals more detail (title, then claim, then figures). Focus only changes when the cursor leaves the focused row's current bounds, which keeps it stable. With no cursor, focus the row that matters most.

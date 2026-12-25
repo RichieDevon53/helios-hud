@@ -4,13 +4,31 @@
 
 Helios HUD is a design skill for coding agents. Ask for the look and your agent gets exact colours, type, spacing and motion for near-black panels, 1 px lines and a single bright accent. It works for web pages and for desktop apps.
 
-![Agent deck in the Oblivion palette](docs/agents.png)
+![Cargo control in the Graphite palette](docs/cargo.png)
 
 The rule that shapes everything else: **decoration has to carry data.** A bar shows a real value. A spark runs along a wire only while something is working. If there is nothing to show, the element is left out.
 
-## Samples
+## 40 instruments
 
-Four working screens made with the skill. Each one is a plain HTML file with no build step or dependencies.
+Globes, contour maps, flows, folded signals, seven-segment clocks, networks. Each one takes plain data, follows the palette, moves from old values to new ones, and answers the mouse and the arrow keys.
+
+![Part of the instrument gallery](docs/instruments.png)
+
+```js
+Helios.instrument(canvas, "trace", { v: temperatures, limit: 8, unit: " C" });
+```
+
+They are sorted by the question they answer: compare, share and flow, time, state, space, relations. Open [examples/instruments.html](examples/instruments.html) to try them all and copy the code of any one. The agent gets the same list in [instruments.md](skills/helios-hud/references/instruments.md), so it picks a drawing that fits the question instead of another bar chart.
+
+## A screen that changes state
+
+In [Cargo control](examples/cargo.html), a hold full of vaccines is getting warm. Open the incident and the whole screen turns red: the time left appears, and the places to land are compared against it. Choose one, and the screen goes back to normal.
+
+![The same screen with an incident open](docs/cargo-incident.png)
+
+## More samples
+
+Working screens made with the skill. Each one is a plain HTML file with no build step or dependencies.
 
 | | |
 |---|---|
@@ -19,7 +37,9 @@ Four working screens made with the skill. Each one is a plain HTML file with no 
 | ![Step sequencer](docs/sequencer.png) | ![Sample index](docs/index.png) |
 | **[Step sequencer](examples/sequencer.html)**, in Oblivion. A drum machine you can hear. The scope and meters read the actual sound. | **[Index](examples/index.html)**. A list that opens under the cursor without changing height, over a grid that bends around it. |
 
-The picture at the top is the **[Agent deck](examples/agents.html)**, where you can approve a command and follow the plan to the end.
+There is also the **[Agent deck](examples/agents.html)**, where you can approve a command and follow the plan to the end.
+
+![Agent deck in the Oblivion palette](docs/agents.png)
 
 To try them, clone the repo and open `examples/index.html`:
 
@@ -27,15 +47,17 @@ To try them, clone the repo and open `examples/index.html`:
 git clone https://github.com/RichieDevon53/helios-hud.git
 ```
 
-## Three palettes
+## Palettes
 
 | Palette | Accent | Alert | Corners |
 |---|---|---|---|
 | Oblivion (default) | `#38e8ff` cyan | `#ff4d3d` red | 2 px |
 | Elite | `#ff9e1b` amber | `#ff453a` red | 1 px |
 | NASA | `#ff4f1f` orange | `#e5b94e` gold | 4 px |
+| Graphite | `#2fb0d2` teal | `#ff5420` orange | square |
+| Redline | `#ff4b2b` red | `#ffd2b8` pale | square |
 
-They share the same token names, so switching is one attribute: `<html data-palette="elite">`. The alert colour is kept for things that failed or need a person.
+They share the same token names, so switching is one attribute: `<html data-palette="elite">`. The alert colour is kept for things that failed or need a person. Redline is not a theme to pick: an app turns it on while something is wrong.
 
 ## Install
 
@@ -55,12 +77,13 @@ Then ask for it by name:
 | [SKILL.md](skills/helios-hud/SKILL.md) | When to use it, the character of the style, the procedure, and pitfalls |
 | [tokens.md](skills/helios-hud/references/tokens.md) | Palettes, type, and the measurements of every part |
 | [motion.md](skills/helios-hud/references/motion.md) | Easing rates, print-out text, the fisheye list, the lens, and wires |
+| [instruments.md](skills/helios-hud/references/instruments.md) | Which drawing answers which question, the data each one takes, and how to compose a wall |
 | [desktop-app.md](skills/helios-hud/references/desktop-app.md) | Panels, overlays, fonts, and switching palettes in a desktop app |
 
-For your own page, start from [helios.css](examples/helios.css) and [helios.js](examples/helios.js). For a desktop app, see [Vizor](https://github.com/RichieDevon53/Vizor), a Windows tray app in this style.
+The code comes with the skill, in [assets](skills/helios-hud/assets): `helios.css` and `helios.js` for the shell, lists and motion, `instruments.css` and `instruments.js` for the panels and drawings. For a desktop app, see [Vizor](https://github.com/RichieDevon53/Vizor), a Windows tray app in this style.
 
 ## Credit
 
-The look comes from chuanqisun's [Helios study](https://code.chuanqisun.com/continuous-ui/). The palettes and timings were read from that page; none of its code is included here.
+The look comes from chuanqisun's [Helios study](https://code.chuanqisun.com/continuous-ui/). The palettes and timings were read from that page; none of its code is included here. The instruments, Graphite and Redline are our own drawings and values, inspired by instrument-wall videos.
 
-Code and text are under the [MIT license](LICENSE). Space Grotesk and IBM Plex Mono are bundled under the SIL Open Font License, see [examples/fonts](examples/fonts).
+Code and text are under the [MIT license](LICENSE). Space Grotesk and IBM Plex Mono are bundled under the SIL Open Font License, see [assets/fonts](skills/helios-hud/assets/fonts). The land on the globe is worked out from [Natural Earth](https://www.naturalearthdata.com/), which is in the public domain.

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en" data-palette="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helios instruments</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../skills/helios-hud/assets/helios.css">
+<link rel="stylesheet" href="../skills/helios-hud/assets/instruments.css">
+<style>
+.group { padding: 28px 0 4px; }
+.group > h2 { padding: 0 24px; font-size: 20px; line-height: 26px; font-weight: 500; }
+.use { color: var(--fg2); font-size: 13px; line-height: 18px; }
+.foot { display: flex; align-items: center; gap: 12px; margin-top: auto; }
+.foot button { margin-left: auto; padding: 2px 0; border: 0; background: none; color: var(--fg3); cursor: pointer; font: 400 11px/18px "IBM Plex Mono", Consolas, monospace; }
+.foot button:hover, .foot button.ok { color: var(--accent); }
+nav.jump { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 16px 24px 0; }
+nav.jump a { color: var(--fg2); text-decoration: none; } nav.jump a:hover { color: var(--accent); }
+@media (max-width: 640px) { .group > h2, nav.jump { padding-inline: 16px; } .foot button { min-height: 44px; } nav.jump a { line-height: 32px; } }
+</style>
+</head>
+<body>
+<div class="app">
+<header class="strip"><span class="brand">Instruments</span><a class="mono soft" href="index.html">All samples</a><button class="btn push" id="new" type="button">New data</button></header>
+<main><nav class="jump mono" aria-label="Groups" id="jump"></nav><div id="page"></div></main>
+<footer class="strip"><span class="mono dim">Made-up data. Hover, or use the arrow keys.</span><div class="push" data-palettes></div></footer>
+</div>
+<script src="../skills/helios-hud/assets/helios.js"></script>
+<script src="../skills/helios-hud/assets/instruments.js"></script>
+<script>
+const H = Helios; let seed = 7;
+const R = (a = 1, b) => { seed = (seed * 16807) % 2147483647; const u = (seed - 1) / 2147483646; return b == null ? u * a : a + u * (b - a); };
+const I = (a, b) => Math.floor(R(a, b + 1)), N = (n, f) => Array.from({ length: n }, (_, i) => f(i)), two = (i) => String(i).padStart(2, "0");
+const walk = (n, v, s, lo, hi) => N(n, () => (v = Math.min(hi, Math.max(lo, v + R(-s, s)))));
+const bump = (x, m, s) => Math.exp(-((x - m) ** 2) / (2 * s * s));
+const hills = (r, c, k = 5) => { const p = N(k, () => [R(), R(), R(0.1, 0.24), R(0.4, 1)]); return N(r, (j) => N(c, (i) => p.reduce((t, q) => t + q[3] * Math.exp(-((i / c - q[0]) ** 2 + (j / r - q[1]) ** 2) / (2 * q[2] ** 2)), 0) + 0.05 * Math.sin(i * 0.9) * Math.cos(j * 0.7))); };
+const markTop = (rows) => { rows.reduce((a, b) => (b.v > a.v ? b : a)).hot = true; return rows; };
+
+// kind, title, tag, what it is for, data maker, width
+const G = [
+ ["Compare", "Who is bigger, and who missed the mark?", [
+  ["bullet", "Sales by shop", "of target", "Actual against a target. Misses turn hot.", () => ({ unit: "k", rows: ["Market St", "Harbour", "Old Town", "Airport", "Online", "Campus"].map((name) => ({ name, v: I(40, 98), target: I(55, 85) })) })],
+  ["waterfall", "Cash this month", "$k", "How a start value became an end value.", () => ({ start: { name: "Open", v: 320 }, end: "Close", steps: ["Sales", "Fees", "Rent", "Wages", "Grants"].map((name, i) => ({ name, v: [1, -1, -1, -1, 1][i] * I(12, 60) })) })],
+  ["slope", "Rank, May to June", "points", "Two moments only. The biggest mover stands out.", () => ({ left: "May", right: "June", rows: ["Rust", "Go", "Zig", "Nim", "Odin", "Gleam"].map((name) => ({ name, a: I(10, 90), b: I(10, 90) })) })],
+  ["treemap", "Disk use", "GB", "Shares of a whole when there are many parts.", () => ({ unit: " GB", items: markTop(["Photos", "Video", "Games", "Mail", "Music", "Code", "Backups", "System", "Cache"].map((name, i) => ({ name, v: R(4, 90) / (1 + i * 0.22) }))) })],
+  ["pack", "Open tickets by customer", "count", "Many sizes at a glance, in no order.", () => ({ items: markTop(N(38, (i) => ({ name: "C-" + (101 + i), v: Math.round(4 + 150 * R() ** 4) }))) })],
+  ["seats", "Board vote", "60 seats", "Counted units and the line they must cross.", () => { const a = I(22, 32), b = I(8, 14), h = I(3, 7); return { need: 31, label: "to pass", groups: [{ name: "Yes", n: a }, { name: "Leaning yes", n: b }, { name: "Undecided", n: 51 - a - b - h }, { name: "Absent", n: h }, { name: "No", n: 9, hot: true }] }; }],
+  ["pyramid", "Members by age", "2 clubs", "Two groups, mirrored on the same scale.", () => ({ left: "North", right: "South", rows: ["70+", "60s", "50s", "40s", "30s", "20s", "Teens", "Kids"].map((name, i) => ({ name, a: I(10, 40) + i * 5, b: I(10, 60) + i * 3 })) }), "w6"],
+ ]],
+ ["Share and flow", "What is it made of, and where does it go?", [
+  ["ring", "Power by source", "kWh", "Up to six parts. The one to act on is pulled out.", () => ({ label: "kWh", items: [{ name: "Solar", v: I(20, 50) }, { name: "Wind", v: I(20, 40) }, { name: "Battery", v: I(8, 20) }, { name: "Hydro", v: I(6, 16) }, { name: "Grid", v: I(10, 24), hot: true }] })],
+  ["radial", "Visits by hour", "today", "Values that go round: hours, weekdays, directions.", () => { const v = markTop(N(24, (i) => ({ name: two(i), v: Math.round(12 + 90 * bump(i, 9, 2.4) + 120 * bump(i, 18, 3) + R(20)) }))); return { items: v, centre: v.find((q) => q.hot).name + ":00", label: "busiest" }; }],
+  ["sankey", "Energy in, energy used", "TWh", "Amounts moving from one set to another. Losses are hot.", () => ({ from: ["Solar", "Wind", "Hydro", "Nuclear"], to: ["Heat", "Light", "Compute", "Transport", "Lost"], hotTo: 4, links: N(20, (i) => [Math.floor(i / 5), i % 5, R(8, 46)]) }), "w6"],
+  ["chord", "Calls between services", "per second", "Traffic in both directions inside one set.", () => ({ names: ["auth", "cart", "pay", "mail", "search", "stock", "ship"], hot: "pay", v: N(7, (i) => N(7, (j) => (i === j || R() < 0.35 ? 0 : I(2, 40)))) }), "w4"],
+  ["stream", "Listening by genre", "hours", "How a mix changes, when the total matters less.", () => ({ x: ["Jan", "Apr", "Jul", "Oct"], series: ["Ambient", "Jazz", "Techno", "Folk", "Podcasts"].map((name, k) => { const m = R(), w = R(0.12, 0.3), b = R(6, 14); return { name, hot: k === 2, v: N(40, (i) => b + 26 * bump(i / 40, m, w)) }; }) }), "w8"],
+ ]],
+ ["Time", "When did it happen, and is it getting worse?", [
+  ["trace", "Freezer temperature", "limit -18", "One signal with a limit. Only the part past it is hot.", () => { const m = I(50, 56); return { limit: -18, unit: " C", x: ["06:00", "12:00", "18:00"], v: N(90, (i) => -21 + 4.6 * bump(i, m, 7) + Math.sin(i * 0.5) * 0.5 + R(-0.25, 0.25)) }; }, "w6"],
+  ["candles", "Coffee futures", "4 h", "Open, high, low and close. Outlined bars fell.", () => { let p = 180; return { rows: N(44, () => { const o = p, c = p + R(-5, 5.4); p = c; return [o, Math.max(o, c) + R(3), Math.min(o, c) - R(3), c]; }) }; }, "w6"],
+  ["ridges", "Vibration by bearing", "rms", "Many similar signals. The odd one shows itself.", () => { const k = I(4, 15); return { x: ["0", "50", "100 Hz"], rows: N(20, (r) => { const m = R(30, 60), a = r === k ? 2.6 : R(0.7, 1.1); return { name: "B" + two(r + 1), v: N(100, (i) => a * bump(i, m, r === k ? 4 : 7) + 0.4 * bump(i, m + 14, 5) + R(0.07)) }; }) }; }],
+  ["drum", "Ground motion", "1 day", "A long record folded into rows, hour by hour.", () => { const q = I(1500, 2600); return { rows: 24, limit: 2.4, names: N(24, (i) => two(i) + ":00"), v: N(4800, (i) => (i > q ? 6 * Math.exp(-(i - q) / 190) * Math.sin(i * 0.7) : 0) + R(-0.7, 0.7)) }; }],
+  ["horizon", "Load against forecast", "%", "Many rows of plus and minus in little height.", () => ({ band: 12, unit: "%", x: ["00:00", "12:00", "24:00"], rows: ["Paris", "Lyon", "Lille", "Nantes", "Nice", "Metz"].map((name) => ({ name, v: walk(120, 0, 6, -36, 36) })) }), "w6"],
+  ["gantt", "Kitchen refit", "day 14 of 30", "Plans with a now line. Late work is hot.", () => ({ from: 0, to: 30, now: 14, x: ["1", "10", "20", "30"], tasks: [["Strip out", 0, 4, 1], ["Plumbing", 3, 9, 1], ["Wiring", 5, 12, R(0.6, 0.9), 1], ["Plaster", 11, 16, R(0.3, 0.6)], ["Cabinets", 16, 23, 0], ["Tiles", 21, 26, 0], ["Snags", 26, 30, 0]].map(([name, a, b, done, hot]) => ({ name, a, b, done, hot: !!hot })) }), "w6"],
+  ["spectro", "Room sound", "0 to 8 kHz", "Strength across a range as it changes.", () => { const a = R(0.2, 0.4), b = R(0.55, 0.7); return { y: ["0", "4k", "8k"], x: ["-60 s", "now"], v: N(110, (i) => N(36, (j) => 0.95 * bump(j / 36, a + 0.06 * Math.sin(i / 14), 0.035) + 0.6 * bump(j / 36, b + 0.09 * Math.sin(i / 20 + 1), 0.045) + R(0.12))) }; }],
+  ["dots", "Finish times", "1 dot, 2 runners", "A spread you can count.", () => ({ per: 2, hot: I(5, 9), bins: N(19, (i) => Math.round(22 * bump(i, 8, 3.2) + R(2))), x: ["3 h", "4 h", "5 h"] })],
+ ]],
+ ["State", "What is each unit doing right now?", [
+  ["cells", "Disk array", "48 disks", "Many identical units with a level and a fault.", () => { const f = I(4, 40); return { cols: 12, items: N(48, (i) => ({ name: two(i + 1), v: i === f ? 1 : i === 47 ? 0.45 : R(0.3, 0.92), state: i === f ? "fail" : i === 47 ? "busy" : i > 44 ? "off" : "ok" })) }; }, "w4"],
+  ["matrix", "Mistakes by label", "true / guessed", "Every pair of two lists. Point to find the names.", () => { const n = ["cat", "dog", "bird", "fish", "frog", "deer"]; return { rows: n, cols: n, hot: [1, 0], v: N(6, (i) => N(6, (j) => (i === j ? R(0.7, 0.98) : R(0.02, 0.3)))) }; }, "w4"],
+  ["segments", "Time to launch", "h:min", "One value to read across a room.", () => ({ text: two(I(0, 9)) + ":" + I(10, 59) }), "w4"],
+  ["gauge", "Boiler pressure", "limit 8 bar", "One value inside a safe range.", () => ({ v: R(3, 9.6), min: 0, max: 12, warn: 8, unit: "bar" }), "w4"],
+  ["levels", "Mixer", "8 channels", "Several levels next to each other, moving fast.", () => ({ warn: 0.82, cols: ["Kick", "Snare", "Hat", "Bass", "Keys", "Vox", "FX", "Room"].map((name) => ({ name, v: R(0.25, 0.98) })) }), "w4"],
+  ["logic", "Door sensors", "last hour", "On and off, lined up in time.", () => ({ at: 26, rows: ["Front", "Garage", "Patio", "Cellar", "Gate"].map((name, k) => { let v = I(0, 1); return { name, hot: k === 3, v: N(40, () => (R() < 0.16 ? (v = 1 - v) : v)) }; }) }), "w4"],
+ ]],
+ ["Space", "Where is it?", [
+  ["globe", "Ships at sea", "4 routes", "Routes between places. Click one and the globe turns to it.", () => ({ lat: 16, lon: 80, places: [["Jakarta", -6, 107], ["Rotterdam", 52, 4], ["Santos", -24, -46], ["Busan", 35, 129], ["Perth", -32, 116], ["Mombasa", -4, 40], ["Seattle", 47, -122]].map(([name, a, b]) => ({ name, at: [a, b] })), routes: [["Aster", "Jakarta", "Rotterdam"], ["Boreal", "Mombasa", "Perth"], ["Cinder", "Busan", "Seattle"], ["Dune", "Santos", "Mombasa"]].map(([name, from, to], i) => ({ name, from, to, done: R(0.2, 0.85), hot: i === 1 })) }), "tall w6"],
+  ["radar", "Phones near you", "50 m", "Direction and distance from one point.", () => ({ rings: ["", "25", "", "50 m"], blips: N(9, (i) => ({ name: "P" + (i + 1), deg: i * 40 + R(24), r: R(0.35, 0.95), hot: i === 4 })) })],
+  ["contour", "Trail survey", "20 m lines", "Ground, a route over it, and named points.", () => ({ z: hills(34, 46), path: N(9, (i) => [0.06 + i * 0.105, 0.8 - 0.5 * Math.sin((i / 8) * 2.4) + R(-0.05, 0.05)]), marks: [{ name: "Camp", x: 0.06, y: 0.8 }, { name: "Slide", x: R(0.5, 0.7), y: 0.62, hot: true }] })],
+  ["blocks", "Visits on the shop floor", "per square", "A value for every square of a floor.", () => { const z = hills(15, 15, 4).map((r) => r.map((v) => Math.round(v * 60 + 8))); let m = [0, 0]; z.forEach((r, j) => r.forEach((v, i) => { if (v > z[m[0]][m[1]]) m = [j, i]; })); return { z, mark: m, label: "Busiest, " + z[m[0]][m[1]] }; }],
+  ["towers", "Homes by street", "count", "Places on a floor plan, each with an amount.", () => ({ items: markTop(N(26, (i) => ({ name: "Block " + (i + 1), x: (i % 6) / 6 + 0.08, y: Math.floor(i / 6) / 5 + 0.1, v: I(6, 80) }))) })],
+  ["orbit", "Repeating jobs", "due at the top", "Things that come round, and how close each one is.", () => ({ centre: "Scheduler", due: "due", bodies: ["Backup", "Report", "Invoices", "Cleanup"].map((name, i) => ({ name, r: 0.22 + i * 0.26, turn: i === 2 ? R(0.86, 0.94) : R(0.1, 0.8), hot: i === 2 })) }), "w6"],
+  ["mesh", "Sea floor ahead", "metres", "The ground in front of you, with the way through.", () => { const x = N(26, (j) => 17 + 5 * Math.sin(j / 6)), a = R(6); return { path: x, unit: " m", z: N(26, (j) => N(35, (i) => Math.max(0, Math.abs(i - x[j]) - 2.4) ** 0.8 * (1 + 0.5 * Math.sin(i * 0.8 + j * 0.45 + a)))) }; }, "w6"],
+ ]],
+ ["Relations", "What is connected to what?", [
+  ["network", "Services", "load", "Nodes with a level, and the links between them.", () => ({ nodes: [["edge", 0.05, 0.42], ["api", 0.3, 0.2], ["auth", 0.3, 0.7], ["queue", 0.55, 0.42], ["db", 0.8, 0.12], ["cache", 0.62, 0.86], ["mail", 0.95, 0.62]].map(([name, x, y], i) => ({ name, x, y, v: i === 3 || i === 4 ? R(0.86, 0.99) : R(0.2, 0.7), hot: i === 3 || i === 4 })), links: [[0, 1], [0, 2], [1, 2], [1, 3], [2, 5], [3, 4], [3, 5], [3, 6], [1, 4]] })],
+  ["layers", "Route picked for a request", "4 steps", "Every option at each step, and the one taken.", () => ({ titles: ["Intake", "Sort", "Check", "Send"], path: [I(0, 2), I(0, 4), I(0, 3), I(0, 1)], layers: [["Web", "Mail", "Phone"], ["Billing", "Repair", "Sales", "Refund", "Other"], ["Rules", "Person", "Second look", "None"], ["Reply", "Escalate"]] }), "w6"],
+  ["arcs", "Files changed together", "commits", "Pairs along an ordered list.", () => ({ names: ["app", "auth", "db", "form", "grid", "http", "log", "menu", "node", "path", "query"], hot: "db", links: N(20, () => { const a = I(0, 9); return [a, I(a + 1, 10), I(1, 9)]; }) })],
+  ["parallel", "Laptops", "5 measures", "One line per item across several measures.", () => ({ axes: [["Price", 500, 2500], ["Weight", 0.9, 2.6], ["Battery", 5, 20], ["Screen", 11, 17], ["Score", 40, 100]].map(([name, a, b]) => ({ name, min: a, max: b })), rows: N(26, (k) => { const q = R(), hot = k > 22; return { name: "Model " + (k + 1), hot, v: [500 + 2000 * (hot ? R(0.8, 1) : q), R(0.9, 2.6), 5 + 15 * (hot ? R(0.05, 0.3) : R(0.2, 1)), R(11, 17), 40 + 60 * Math.min(1, q * 0.8 + R(0.2))] }; }) }), "w6"],
+  ["profile", "Two bikes", "out of 10", "Strengths and gaps of two or three things.", () => ({ max: 10, axes: ["Climb", "Speed", "Comfort", "Load", "Price", "Range"], rows: [{ name: "Tourer", v: N(6, () => R(4, 9)) }, { name: "Racer", hot: true, v: N(6, () => R(3, 9.6)) }] })],
+  ["tree", "Why the build failed", "cause", "One hot leaf lights the way back to the root.", () => { const k = I(0, 6); let i = 0; const l = (name) => ({ name, hot: i++ === k }); return { root: { name: "build", kids: [{ name: "lint", kids: [l("types"), l("style")] }, { name: "test", kids: [l("unit"), l("browser"), l("load")] }, { name: "pack", kids: [l("images"), l("fonts")] }] } }; }],
+  ["field", "Who feeds whom", "+ gives, - takes", "Pull between a few givers and takers.", () => ({ poles: [{ name: "Depot", x: 0.12, y: 0.35, q: I(5, 9) }, { name: "Plant", x: 0.62, y: 0.8, q: I(3, 6) }, { name: "Town", x: 0.76, y: 0.2, q: -I(4, 8) }, { name: "Port", x: 0.36, y: 0.8, q: -I(2, 5), hot: true }] }), "w12"],
+ ]],
+];
+const made = [], page = document.getElementById("page");
+G.forEach(([title, ask, list]) => {
+  const id = title.toLowerCase().replace(/ /g, "-"), a = document.createElement("a"); a.href = "#" + id; a.textContent = title; document.getElementById("jump").append(a);
+  const box = document.createElement("section"); box.className = "group"; box.id = id; box.innerHTML = "<h2></h2><div class='wall'></div>"; box.querySelector("h2").textContent = ask; page.append(box);
+  list.forEach(([kind, name, tag, use, data, cls]) => {
+    const p = document.createElement("section"); p.className = "inst grow " + (cls || ""); p.style.setProperty("--h", "220px"); p.dataset.kind = kind;
+    p.innerHTML = "<header><h3></h3><span class='tag'></span></header><canvas></canvas><p class='use'></p><div class='foot'><span class='mono hot'></span><button type='button'>Copy code</button></div>";
+    p.querySelector("h3").textContent = name; p.querySelector(".tag").textContent = tag; p.querySelector(".use").textContent = use; p.querySelector(".foot span").textContent = kind; box.lastChild.append(p);
+    const inst = H.instrument(p.querySelector("canvas"), kind, data(), kind === "globe" ? { onPick() {} } : {}); made.push([inst, data]);
+    p.querySelector("button").onclick = async (e) => {
+      const b = e.target, json = JSON.stringify(inst.data, (k, v) => (typeof v === "number" ? +v.toFixed(2) : v));
+      const code = '<section class="inst">\n  <header><h3>' + name + '</h3><span class="tag">' + tag + '</span></header>\n  <canvas id="' + kind + '"></canvas>\n</section>\n<script>\nHelios.instrument(document.getElementById("' + kind + '"), "' + kind + '", ' + json + ');\n<\/script>';
+      window.copied = code;
+      try { await navigator.clipboard.writeText(code); b.textContent = "Copied"; } catch (err) { b.textContent = "Browser blocked copying"; }
+      b.className = "ok"; setTimeout(() => { b.textContent = "Copy code"; b.className = ""; }, 1600);
+    };
+  });
+});
+document.getElementById("new").onclick = () => made.forEach(([i, f]) => i.set(f()));
+</script>
+</body>
+</html>

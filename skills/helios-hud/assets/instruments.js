@@ -1,0 +1,524 @@
+/* Helios instruments: 40 drawings that read real data. Needs helios.js. No dependencies.
+   const i = Helios.instrument(canvas, "ring", data, { onPick(id) {} });  i.set(data)  i.select(id)  i.destroy() */
+(function () {
+  "use strict";
+  const H = window.Helios, TAU = Math.PI * 2, D = Math.PI / 180;
+  const { sin, cos, min, max, abs, round, floor, ceil, hypot, sqrt, PI, atan2 } = Math;
+  const sum = (a, f = (x) => x) => a.reduce((t, x, i) => t + f(x, i), 0);
+  const top = (a, f = (x) => x) => a.reduce((t, x, i) => max(t, f(x, i)), -Infinity);
+  const low = (a, f = (x) => x) => a.reduce((t, x, i) => min(t, f(x, i)), Infinity);
+  const fmt = (v) => abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + "M" : abs(v) >= 1e4 ? (v / 1e3).toFixed(1) + "k" : String(+(+v).toFixed(abs(v) < 10 ? 2 : abs(v) < 100 ? 1 : 0));
+  const signed = (v) => (v > 0 ? "+" : "") + fmt(v);
+
+  /* ---- inks: everything is mixed from the palette, so a new palette needs no new code ---- */
+  let ink = null;
+  const rgb = (c) => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const mix = (a, b, t) => { a = rgb(a); b = rgb(b); return "#" + a.map((x, i) => round(x + (b[i] - x) * t).toString(16).padStart(2, "0")).join(""); };
+  function inks() {
+    const c = {}; for (const k of ["bg", "surface", "fg", "fg2", "fg3", "border", "strong", "accent", "tension", "inflow", "invert", "edge"]) c[k] = H.color(k);
+    c.deep = mix(c.bg, c.accent, 0.28); c.mid = mix(c.bg, c.accent, 0.58); c.grey = mix(c.bg, c.fg, 0.38); c.ash = mix(c.bg, c.fg, 0.2); c.hotdeep = mix(c.bg, c.tension, 0.32); c.hotmid = mix(c.bg, c.tension, 0.62);
+    // Heat ramp: ground, deep, accent, cream. Used where a cell holds an amount.
+    c.ramp = (t) => { t = H.clamp(t); return t < 0.45 ? mix(c.bg, c.deep, 0.35 + t / 0.45 * 0.65) : t < 0.8 ? mix(c.deep, c.accent, (t - 0.45) / 0.35) : mix(c.accent, c.fg, (t - 0.8) / 0.2 * 0.7); };
+    return c;
+  }
+  H.onPalette(() => { ink = null; all.forEach((s) => { s.dirty = true; }); });
+
+  /* ---- blend two data sets of the same shape, so a change moves instead of jumping ---- */
+  function blend(a, b, t) {
+    if (typeof b === "number") return typeof a === "number" ? a + (b - a) * t : b;
+    if (Array.isArray(b)) return Array.isArray(a) && a.length === b.length ? b.map((x, i) => blend(a[i], x, t)) : b;
+    if (b && typeof b === "object") { const o = {}; for (const k in b) o[k] = a && typeof a === "object" && !fixed.has(k) ? blend(a[k], b[k], t) : b[k]; return o; }
+    return b;
+  }
+  const fixed = new Set(["links", "path", "cols", "rowsN", "hot", "done", "state"]);
+
+  /* ---- drawing context handed to every kind ---- */
+  function pen(s, g, w, h, ms) {
+    const c = { g, w, h, ms, p: s.p, ink, still: H.still, s };
+    c.on = (id) => id != null && (s.over === id || (s.over == null && s.sel === id));
+    c.sel = (id) => id != null && s.sel === id;
+    c.fill = (col, a = 1) => { g.fillStyle = col; g.globalAlpha = a; return c; };
+    c.line = (col, lw = 1, a = 1) => { g.strokeStyle = col; g.lineWidth = lw; g.globalAlpha = a; return c; };
+    c.box = (x, y, bw, bh) => { g.fillRect(x, y, bw, bh); return c; };
+    c.seg = (x, y, u, v) => { g.beginPath(); g.moveTo(x, y); g.lineTo(u, v); g.stroke(); return c; };
+    // Hairline on the pixel grid.
+    c.hair = (x, y, u, v) => c.seg(round(x) + 0.5, round(y) + 0.5, round(u) + 0.5, round(v) + 0.5);
+    c.way = (pts, close) => { g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); if (close) g.closePath(); return c; };
+    c.stroke = () => { g.stroke(); return c; }; c.paint = () => { g.fill(); return c; };
+    c.disc = (x, y, r) => { g.beginPath(); g.arc(x, y, max(0, r), 0, TAU); g.fill(); return c; };
+    c.ring = (x, y, r) => { g.beginPath(); g.arc(x, y, max(0, r), 0, TAU); g.stroke(); return c; };
+    c.wedge = (x, y, r0, r1, a, b) => { g.beginPath(); g.arc(x, y, r1, a, b); g.arc(x, y, r0, b, a, true); g.closePath(); return c; };
+    c.font = (size, wt) => { g.font = size >= 20 ? "300 " + size + "px 'Space Grotesk','Segoe UI Light',sans-serif" : (wt || 400) + " " + size + "px 'IBM Plex Mono',Consolas,monospace"; };
+    c.wide = (str, size = 11) => { c.font(size); return g.measureText(str).width; };
+    // Text never leaves the drawing: it is shortened to o.m, then moved inside the edges.
+    c.text = (str, x, y, o = {}) => {
+      str = String(str); const size = o.size || 11; c.font(size, o.wt); g.textBaseline = "middle"; g.textAlign = "left";
+      if (o.m) { if (o.m < 12) return 0; if (g.measureText(str).width > o.m) { while (str.length > 1 && g.measureText(str + "\u2026").width > o.m) str = str.slice(0, -1); if (str.length < 2) return 0; str += "\u2026"; } }
+      const tw = g.measureText(str).width; x -= o.a === "right" ? tw : o.a === "center" ? tw / 2 : 0; x = max(0, min(w - tw, x));
+      if (o.back) { g.fillStyle = o.back === true ? ink.bg : o.back; g.globalAlpha = 0.86; g.fillRect(x - 3, y - size * 0.7, tw + 6, size * 1.4); }
+      g.fillStyle = o.c || ink.fg3; g.globalAlpha = o.al == null ? 1 : o.al; g.fillText(str, x, y + (size >= 20 ? 1 : 0.5)); return tw;
+    };
+    // Regions the pointer and the arrow keys can reach. Last drawn wins.
+    c.hit = (id, text, x, y, bw, bh) => s.hits.push({ id, text, x, y, w: bw, h: bh });
+    c.dot = (id, text, x, y, r) => s.hits.push({ id, text, cx: x, cy: y, r });
+    c.shape = (id, text, pts, wide) => { const q = new Path2D(); pts.forEach((v, i) => (i ? q.lineTo(v[0], v[1]) : q.moveTo(v[0], v[1]))); if (!wide) q.closePath(); s.hits.push({ id, text, path: q, wide }); };
+    c.arcHit = (id, text, x, y, r0, r1, a, b) => { const q = new Path2D(); q.arc(x, y, r1, a, b); q.arc(x, y, r0, b, a, true); q.closePath(); s.hits.push({ id, text, path: q }); };
+    c.hatch = (x, y, bw, bh, col) => { g.save(); g.beginPath(); g.rect(x, y, bw, bh); g.clip(); c.line(col, 1); for (let k = -bh; k < bw; k += 4) c.seg(x + k, y + bh, x + k + bh, y); g.restore(); };
+    return c;
+  }
+  const inside = (g, q, x, y) => {
+    if (q.path) { if (!q.wide) return g.isPointInPath(q.path, x, y); g.lineWidth = q.wide; return g.isPointInStroke(q.path, x, y); }
+    if (q.r != null) return hypot(x - q.cx, y - q.cy) <= max(q.r, 8);
+    return x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h;
+  };
+
+  /* ---- one instance per canvas ---- */
+  const kinds = {}, all = new Set();
+  const seen = new IntersectionObserver((es) => es.forEach((e) => { const s = e.target._inst; if (s) { s.vis = e.isIntersecting; if (s.vis) { s.dirty = true; H.wake(); } } }), { rootMargin: "80px" });
+  const sized = new ResizeObserver((es) => es.forEach((e) => { if (e.target._inst) { e.target._inst.dirty = true; H.wake(); } }));
+
+  function instrument(cv, kind, data, o = {}) {
+    const k = kinds[kind]; if (!k) throw new Error("Helios: no instrument called " + kind);
+    if (cv._inst) cv._inst.api.destroy();
+    const s = { cv, k, o, data, from: null, now: data, t: 1, p: H.still ? 1 : 0, sel: o.selected == null ? null : o.selected, over: null, hits: [], dirty: true, vis: false, mem: {} };
+    const panel = cv.closest(".inst"), tag = o.tag === false ? null : panel && panel.querySelector("header .tag"), name = o.label || (panel && panel.querySelector("h2, h3") || {}).textContent || kind;
+    const restore = tag ? tag.textContent : "";
+    s.rest = restore;
+    const say = (q) => { if (tag) { tag.textContent = q ? q.text : s.rest; tag.classList.toggle("live", !!q); } if (o.onHover) o.onHover(q ? q.id : null, q ? q.text : ""); };
+    const over = (q) => { const id = q ? q.id : null; if (id !== s.over || (q && q.text !== s.last)) { s.over = id; s.last = q && q.text; s.dirty = true; say(q); H.wake(); } };
+    const at = (e) => { const b = cv.getBoundingClientRect(), g = cv.getContext("2d"), x = e.clientX - b.left, y = e.clientY - b.top; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); let r = null; for (let i = s.hits.length - 1; i >= 0 && !r; i--) if (inside(g, s.hits[i], x, y)) r = s.hits[i]; g.restore(); return r; };
+    const move = (e) => over(at(e)), out = () => over(null);
+    const pick = (q) => { if (q && o.onPick) { s.sel = q.id; s.dirty = true; o.onPick(q.id); H.wake(); } };
+    const click = (e) => { const q = at(e); over(q); pick(q); };
+    const key = (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], ids = s.hits.filter((q, i) => s.hits.findIndex((r) => r.id === q.id) === i); // one stop per item
+      if (step && ids.length) { e.preventDefault(); let i = ids.findIndex((q) => q.id === s.over); if (i < 0) i = s.sel == null ? (step > 0 ? -1 : 0) : ids.findIndex((q) => q.id === s.sel); const q = ids[(i + step + ids.length) % ids.length]; over(q); cv.setAttribute("aria-label", name + ": " + q.text); }
+      else if ((e.key === "Enter" || e.key === " ") && o.onPick) { e.preventDefault(); pick(ids.find((q) => q.id === s.over)); }
+      else if (e.key === "Escape") over(null);
+    };
+    cv.tabIndex = 0; cv.setAttribute("role", o.onPick ? "application" : "img"); cv.setAttribute("aria-label", o.summary || name); if (o.onPick) cv.classList.add("pick");
+    cv.addEventListener("pointermove", move); cv.addEventListener("pointerleave", out); cv.addEventListener("click", click); cv.addEventListener("keydown", key); cv.addEventListener("blur", out);
+    s.api = {
+      // { jump: true } for live signals that must not be smoothed.
+      set(next, how) { s.from = s.now; s.data = next; s.t = H.still || (how && how.jump) ? 1 : 0; if (s.t) s.now = next; s.dirty = true; H.wake(); return s.api; },
+      select(id) { if (s.sel !== id) { s.sel = id; s.dirty = true; H.wake(); } return s.api; },
+      tag(text) { s.rest = text; if (tag && s.over == null) tag.textContent = text; return s.api; },
+      get data() { return s.data; },
+      destroy() { all.delete(s); seen.unobserve(cv); sized.unobserve(cv); cv._inst = null; cv.removeEventListener("pointermove", move); cv.removeEventListener("pointerleave", out); cv.removeEventListener("click", click); cv.removeEventListener("keydown", key); cv.removeEventListener("blur", out); },
+    };
+    cv._inst = s; all.add(s); seen.observe(cv); sized.observe(cv); H.wake();
+    return s.api;
+  }
+  // Nothing is drawn off screen, and nothing is drawn twice when nothing changed.
+  H.loop((dt, ms) => {
+    let busy = false;
+    for (const s of all) {
+      if (!s.vis) continue;
+      const live = !H.still && (typeof s.k.live === "function" ? s.k.live(s.data) : s.k.live), moving = s.p < 1 || s.t < 1;
+      if (!s.dirty && !live && !moving) continue;
+      s.p = min(1, s.p + dt / 0.7);
+      if (s.t < 1) { s.t = min(1, s.t + dt / 0.45); s.now = s.t < 1 ? blend(s.from, s.data, 1 - (1 - s.t) ** 4) : s.data; }
+      s.dirty = false; if (!ink) ink = inks();
+      const { g, w, h } = H.fit(s.cv); if (w < 8 || h < 8) continue;
+      s.hits = []; g.lineJoin = "round"; g.lineCap = "butt";
+      const c = pen(s, g, w, h, H.still ? 0 : ms); c.p = 1 - (1 - s.p) ** 4;
+      s.k.draw(c, s.now, s.mem); g.globalAlpha = 1;
+      if (live || s.p < 1 || s.t < 1) busy = true;
+    }
+    return busy;
+  });
+  if (document.fonts) document.fonts.ready.then(() => { all.forEach((s) => { s.dirty = true; }); H.wake(); });
+  const kind = (name, draw, live) => { kinds[name] = { draw, live }; };
+
+  /* ================= COMPARE: who is bigger, who missed the mark ================= */
+
+  // { rows: [{ name, v, target? }], max?, unit? }   a row short of its target is hot
+  kind("bullet", (c, d) => {
+    const { ink } = c, n = d.rows.length, rh = min(34, c.h / n), lw = min(c.w * 0.32, 110), vw = 12 + top(d.rows, (r) => c.wide(fmt(r.v) + (d.unit || ""))), x0 = lw + 8, bw = c.w - x0 - vw, m = d.max || top(d.rows, (r) => max(r.v, r.target || 0)) || 1;
+    d.rows.forEach((r, i) => {
+      const y = i * rh + rh / 2, bad = r.hot != null ? r.hot : r.target != null && r.v < r.target, on = c.on(r.name), x = bw * min(1, r.v / m) * c.p;
+      c.fill(ink.ash, 0.5).box(x0, y - 1, bw, 2); c.fill(bad ? ink.tension : on ? ink.fg : ink.accent).box(x0, y - 3, x, 6);
+      if (r.target != null) c.fill(ink.fg).box(round(x0 + bw * min(1, r.target / m)) - 1, y - 8, 2, 16);
+      c.text(r.name, 0, y, { m: lw, c: on ? ink.fg : ink.fg2 }); c.text(fmt(r.v) + (d.unit || ""), c.w, y, { a: "right", c: bad ? ink.tension : ink.fg });
+      c.hit(r.name, r.name + " " + fmt(r.v) + (d.unit || "") + (r.target != null ? " of " + fmt(r.target) : ""), 0, i * rh, c.w, rh);
+    });
+  });
+
+  // { start: { name, v }, steps: [{ name, v }], end: "Now", unit? }   losses are hot
+  kind("waterfall", (c, d) => {
+    const { ink } = c, bars = [{ name: d.start.name, a: 0, b: d.start.v, full: 1 }]; let at = d.start.v;
+    d.steps.forEach((s) => { bars.push({ name: s.name, a: at, b: at + s.v, v: s.v }); at += s.v; }); bars.push({ name: d.end, a: 0, b: at, full: 2 });
+    const hi = top(bars, (b) => max(b.a, b.b)), lo0 = low(bars.filter((b) => !b.full), (b) => min(b.a, b.b)), lo = max(0, lo0 - (hi - lo0) * 0.9), n = bars.length, bw = c.w / n, H0 = c.h - 34, y = (v) => 16 + H0 - (max(v, lo) - lo) / (hi - lo || 1) * H0;
+    bars.forEach((b, i) => {
+      const x = i * bw + bw * 0.14, w = bw * 0.72, a = b.full ? 16 + H0 : y(b.a), z = b.full ? 16 + H0 + (y(b.b) - 16 - H0) * c.p : a + (y(b.b) - a) * c.p, up = b.v >= 0, on = c.on(b.name);
+      c.fill(b.full === 2 ? ink.fg : b.full ? ink.grey : up ? ink.accent : ink.tension).box(x, min(a, z), w, max(2, abs(z - a)));
+      if (i < n - 1) c.line(ink.strong).hair(x + w, y(b.b), x + bw, y(b.b));
+      c.text(b.full ? fmt(b.b) : signed(b.v), x + w / 2, min(a, z) - 8, { a: "center", c: on ? ink.fg : b.full ? ink.fg2 : up ? ink.accent : ink.tension, m: bw + 6 });
+      if (bw > 26) c.text(b.name, x + w / 2, c.h - 7, { a: "center", m: bw - 4, c: on ? ink.fg : ink.fg3 });
+      c.hit(b.name, b.name + " " + (b.full ? fmt(b.b) : signed(b.v)) + (d.unit || ""), i * bw, 0, bw, c.h);
+    });
+  });
+
+  // { left, right, rows: [{ name, a, b, hot? }] }   the biggest climb is hot unless told otherwise
+  kind("slope", (c, d) => {
+    const { ink } = c, v = d.rows.flatMap((r) => [r.a, r.b]), lo = low(v), hi = top(v), x0 = c.w * 0.3, x1 = c.w * 0.7, y = (q) => 28 + (hi - q) / (hi - lo || 1) * (c.h - 40);
+    const set = d.rows.some((r) => r.hot), big = d.rows.reduce((t, r) => (abs(r.b - r.a) > abs(t.b - t.a) ? r : t));
+    c.text(d.left, x0, 8, { a: "right" }); c.text(d.right, x1, 8); c.line(ink.border).hair(x0, 22, x0, c.h - 6).hair(x1, 22, x1, c.h - 6);
+    let ly = -99, ry = -99;
+    [...d.rows].sort((a, b) => b.a - a.a).forEach((r) => { r = { ...r, la: max(y(r.a), ly + 13) }; ly = r.la; c.text(r.name + " " + fmt(r.a), x0 - 8, r.la, { a: "right", m: x0 - 8, c: c.on(r.name) ? ink.fg : ink.fg3 }); });
+    [...d.rows].sort((a, b) => b.b - a.b).forEach((r) => { const q = max(y(r.b), ry + 13); ry = q; c.text(fmt(r.b), x1 + 8, q, { c: c.on(r.name) ? ink.fg : ink.fg3 }); });
+    for (const pass of [0, 1]) d.rows.forEach((r) => {
+      const hot = set ? r.hot : r === big, on = c.on(r.name); if (!!(hot || on) !== !!pass) return;
+      const a = [x0, y(r.a)], b = [x0 + (x1 - x0) * c.p, y(r.a) + (y(r.b) - y(r.a)) * c.p], col = on ? ink.fg : hot ? ink.tension : ink.mid;
+      c.line(col, hot || on ? 2 : 1, 1).seg(...a, ...b); c.fill(col).disc(...a, 2.5).disc(...b, 2.5); c.shape(r.name, r.name + " " + fmt(r.a) + " > " + fmt(r.b), [a, [x1, y(r.b)]], 10);
+    });
+  });
+
+  // { items: [{ name, v, hot? }], unit? }
+  kind("treemap", (c, d) => {
+    const { ink } = c, it = d.items.filter((i) => i.v > 0).sort((a, b) => b.v - a.v), all = sum(it, (i) => i.v), k = c.w * c.h / (all || 1), out = []; let x = 0, y = 0, w = c.w, h = c.h, row = [];
+    const worst = (r, side) => { const s = sum(r, (i) => i.v * k); return top(r, (i) => { const a = i.v * k, t = s / side, l = a / t; return max(t / l, l / t); }); };
+    const lay = () => { const side = min(w, h), s = sum(row, (i) => i.v * k), t = s / side; let q = 0; row.forEach((i) => { const l = i.v * k / t; out.push(w < h ? [i, x + q, y, l, t] : [i, x, y + q, t, l]); q += l; }); if (w < h) { y += t; h -= t; } else { x += t; w -= t; } row = []; };
+    it.forEach((i) => { const side = min(w, h); if (row.length && worst([...row, i], side) > worst(row, side)) lay(); row.push(i); }); if (row.length) lay();
+    out.forEach(([i, X, Y, W, Q], n) => {
+      const on = c.on(i.name), a = H.clamp(c.p * 1.6 - n * 0.05); W -= 2; Q -= 2; if (W < 1 || Q < 1) return;
+      c.fill(i.hot ? ink.hotdeep : mix(ink.bg, ink.accent, 0.3 - 0.18 * n / it.length), a).box(X, Y, W, Q); c.line(on ? ink.fg : i.hot ? ink.tension : ink.mid, 1, a); c.g.strokeRect(X + 0.5, Y + 0.5, W - 1, Q - 1);
+      if (Q > 18) c.text(i.name, X + 7, Y + 12, { m: W - 12, c: i.hot ? ink.tension : ink.fg2, al: a });
+      const num = fmt(i.v) + (d.unit || ""), big = Q > 54 && c.wide(num, 24) < W - 12; if (Q > 34 && c.wide(num) < W - 12) c.text(num, X + 7, Y + (big ? Q - 16 : 27), { size: big ? 24 : 11, c: ink.fg, al: a }); // a number is shown whole or not at all
+      c.hit(i.name, i.name + " " + fmt(i.v) + (d.unit || "") + ", " + round(i.v / all * 100) + "%", X, Y, W, Q);
+    });
+  });
+
+  // { items: [{ name, v, hot? }] }   area is the amount; colour bands by share
+  kind("pack", (c, d) => {
+    const { ink } = c, it = d.items.filter((i) => i.v > 0).sort((a, b) => b.v - a.v).map((i) => ({ i, r: sqrt(i.v) })), ref = it[0] ? it[0].r : 1, asp = c.w / c.h, put = [];
+    it.forEach((o) => { for (let a = 0; a < 900; a += 0.24) { const q = ref * 0.045 * a, x = cos(a) * q * sqrt(asp), y = sin(a) * q / sqrt(asp); if (put.every((u) => (u.x - x) ** 2 + (u.y - y) ** 2 >= (u.r + o.r + ref * 0.05) ** 2)) { o.x = x; o.y = y; put.push(o); return; } } });
+    const x0 = low(put, (o) => o.x - o.r), x1 = top(put, (o) => o.x + o.r), y0 = low(put, (o) => o.y - o.r), y1 = top(put, (o) => o.y + o.r), k = min((c.w - 2) / (x1 - x0), (c.h - 2) / (y1 - y0));
+    put.forEach((o, n) => {
+      const x = c.w / 2 + (o.x - (x0 + x1) / 2) * k, y = c.h / 2 + (o.y - (y0 + y1) / 2) * k, r = o.r * k * H.clamp(c.p * 1.5 - n * 0.012), on = c.on(o.i.name), hot = o.i.hot;
+      c.fill(hot ? ink.hotdeep : ink.deep).disc(x, y, r); if (r > 9) c.fill(hot ? ink.tension : ink.mid).disc(x, y, r * 0.72); if (r > 20) c.fill(hot ? ink.hotdeep : ink.bg, 0.92).disc(x, y, r * 0.56);
+      if (on) c.line(ink.fg, 1.5).ring(x, y, r + 1);
+      if (r > 34) { c.text(fmt(o.i.v), x, y - 6, { a: "center", size: 20, c: ink.fg }); c.text(o.i.name, x, y + 12, { a: "center", m: r * 1.04, c: ink.fg2 }); } else if (r > 20) c.text(fmt(o.i.v), x, y, { a: "center", c: ink.fg, m: r * 1.1 });
+      c.dot(o.i.name, o.i.name + " " + fmt(o.i.v), x, y, r);
+    });
+  });
+
+  // { groups: [{ name, n, hot? }], label?, need? }   one dot is one unit
+  kind("seats", (c, d) => {
+    const { ink } = c, N = round(sum(d.groups, (g) => g.n)), rows = max(3, min(9, round(sqrt(N / 5)))), R = min(c.w / 2 - 4, c.h - 22), r0 = R * 0.46, pts = [], len = sum([...Array(rows).keys()], (i) => r0 + (R - r0) * i / (rows - 1)); let left = N;
+    for (let i = 0; i < rows; i++) { const r = r0 + (R - r0) * i / (rows - 1), n = i === rows - 1 ? left : round(N * r / len); left -= n; for (let j = 0; j < n; j++) pts.push([PI + PI * (n > 1 ? j / (n - 1) : 0.5), r]); }
+    pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const tone = [ink.accent, ink.mid, ink.grey, ink.inflow, ink.ash], cx = c.w / 2, cy = c.h - 14, s = max(1.5, min((R - r0) / rows * 0.36, PI * r0 / max(1, pts.length / rows) * 0.42)); let k = 0;
+    d.groups.forEach((q, gi) => { let a = 0, b = 0; for (let j = 0; j < round(q.n) && k < pts.length; j++, k++) { const [t, r] = pts[k]; if (!j) a = t; b = t; if (k / N > c.p) continue; c.fill(q.hot ? ink.tension : c.on(q.name) ? ink.fg : tone[gi % 5]).disc(cx + cos(t) * r, cy + sin(t) * r, s); } c.arcHit(q.name, q.name + " " + round(q.n) + " of " + N, cx, cy, r0 - s, R + s, a - 0.03, b + 0.03); });
+    if (d.need) c.line(ink.fg).hair(cx, cy - R - 4, cx, cy - r0 + 10);
+    c.text(d.need || N, cx, cy - 16, { a: "center", size: 28, c: ink.fg }); if (d.label) c.text(d.label, cx, cy + 8, { a: "center", m: r0 * 2.2 });
+  });
+
+  // { left, right, rows: [{ name, a, b, hot? }] }
+  kind("pyramid", (c, d) => {
+    const { ink } = c, n = d.rows.length, rh = (c.h - 20) / n, mid = 46, m = top(d.rows, (r) => max(r.a, r.b)), bw = (c.w - mid) / 2;
+    c.text(d.left, bw, 7, { a: "right" }); c.text(d.right, bw + mid, 7);
+    d.rows.forEach((r, i) => { const y = 20 + i * rh, on = c.on(r.name), t = max(2, rh - 3); c.fill(r.hot ? ink.tension : on ? ink.fg : ink.accent).box(bw - bw * r.a / m * c.p, y, bw * r.a / m * c.p, t); c.fill(r.hot ? ink.tension : on ? ink.fg : ink.grey).box(bw + mid, y, bw * r.b / m * c.p, t); if (rh > 11) c.text(r.name, c.w / 2, y + t / 2, { a: "center", m: mid - 4, c: on ? ink.fg : ink.fg3 }); c.hit(r.name, r.name + ": " + fmt(r.a) + " / " + fmt(r.b), 0, y, c.w, rh); });
+  });
+
+  /* ================= SHARE AND FLOW: what the total is made of, where it goes ================= */
+
+  // { items: [{ name, v, hot? }], unit?, label? }   the hot slice is pulled out with a leader line
+  kind("ring", (c, d) => {
+    const { ink } = c, all = sum(d.items, (i) => i.v) || 1, R = min(c.w * 0.27, c.h / 2 - 12), cx = c.w / 2, cy = c.h / 2, tone = [ink.accent, ink.mid, ink.grey, ink.deep, ink.ash]; let a = -PI / 2, k = 0;
+    c.line(ink.border).ring(cx, cy, R + 6);
+    d.items.forEach((i) => {
+      const b = a + TAU * i.v / all * c.p, on = c.on(i.name), m = (a + b) / 2, off = i.hot ? 5 : 0, x = cx + cos(m) * off, y = cy + sin(m) * off;
+      c.fill(i.hot ? ink.tension : on ? ink.fg : tone[k++ % 5]).wedge(x, y, R * 0.56, R * (i.hot ? 1.04 : 1), a + 0.015, max(a + 0.016, b - 0.015)).paint();
+      const lab = i.hot || i.v / all > 0.06; if (lab && c.p > 0.9) { const s = cos(m) < 0 ? -1 : 1, px = cx + cos(m) * (R + 12), py = max(8, min(c.h - 8, cy + sin(m) * (R + 12))), ex = cx + s * (R + 22); if (i.hot) { c.line(ink.tension); c.way([[cx + cos(m) * R, cy + sin(m) * R], [px, py], [ex, py]]).stroke(); } c.text(i.name, ex + s * 3, py, { a: s < 0 ? "right" : "left", m: c.w / 2 - R - 26, c: i.hot ? ink.tension : on ? ink.fg : ink.fg3 }); }
+      c.arcHit(i.name, i.name + " " + fmt(i.v) + (d.unit || "") + ", " + round(i.v / all * 100) + "%", x, y, R * 0.5, R * 1.08, a, b); a = b;
+    });
+    c.text(fmt(all * c.p), cx, cy - (d.label ? 5 : 0), { a: "center", size: R > 50 ? 26 : 20, c: ink.fg }); if (d.label) c.text(d.label, cx, cy + 14, { a: "center", m: R * 1.05 });
+  });
+
+  // { items: [{ name, v, hot? }], label?, centre? }   a clock of spokes: hours, weekdays, sectors
+  kind("radial", (c, d) => {
+    const { ink } = c, n = d.items.length, m = top(d.items, (i) => i.v) || 1, R = min(c.w, c.h) / 2 - 14, r0 = R * 0.38, cx = c.w / 2, cy = c.h / 2, st = TAU / n, every = ceil(n / (R > 80 ? 12 : 6));
+    c.line(ink.border).ring(cx, cy, r0 - 4).ring(cx, cy, R);
+    d.items.forEach((i, k) => { const a = -PI / 2 + k * st, on = c.on(i.name), r = r0 + (R - r0) * i.v / m * H.clamp(c.p * 1.8 - k / n * 0.8), g = st * 0.17; c.fill(ink.ash, 0.28).wedge(cx, cy, r0, R, a + g, a + st - g).paint(); c.fill(i.hot ? ink.tension : on ? ink.fg : ink.ramp(0.3 + 0.55 * i.v / m)).wedge(cx, cy, r0, r, a + g, a + st - g).paint(); if (k % every === 0) c.text(i.name, cx + cos(a + st / 2) * (R + 9), cy + sin(a + st / 2) * (R + 8), { a: "center" }); c.arcHit(i.name, i.name + "  " + fmt(i.v), cx, cy, r0, R, a, a + st); });
+    if (d.centre != null) c.text(d.centre, cx, cy - (d.label ? 4 : 0), { a: "center", size: 24, c: ink.fg }); if (d.label) c.text(d.label, cx, cy + 14, { a: "center", m: r0 * 1.7 });
+  });
+
+  // { from: [name], to: [name], links: [[i, j, v]], hotTo?: j, unit? }
+  kind("sankey", (c, d) => {
+    const { ink, g } = c, all = sum(d.links, (l) => l[2]) || 1, gap = 8, lw = min(96, c.w * 0.24), x0 = lw, x1 = c.w - lw;
+    const col = (names, k) => { const H0 = c.h - gap * (names.length - 1); let y = 0; return names.map((name, i) => { const v = sum(d.links.filter((l) => l[k] === i), (l) => l[2]), o = { name, y, h: v / all * H0, v, at: y }; y += o.h + gap; return o; }); }, A = col(d.from, 0), B = col(d.to, 1);
+    [...d.links].sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((l) => { const a = A[l[0]], b = B[l[1]], t = l[2] / a.v * a.h, u = l[2] / b.v * b.h, y = a.at + t / 2, z = b.at + u / 2; a.at += t; b.at += u; return { l, a, b, y, z, t: min(t, u) }; }).sort((p, q) => (p.l[1] === d.hotTo) - (q.l[1] === d.hotTo)).forEach((q) => {
+      const hot = q.l[1] === d.hotTo, on = c.on(q.a.name) || c.on(q.b.name) || c.on(q.a.name + ">" + q.b.name), mx = (x0 + x1) / 2; g.save(); g.beginPath(); g.rect(0, 0, x0 + (x1 - x0) * c.p, c.h); g.clip();
+      c.line(hot ? ink.tension : on ? ink.accent : ink.mid, max(1, q.t), on ? 0.75 : hot ? 0.55 : 0.32); g.beginPath(); g.moveTo(x0 + 4, q.y); g.bezierCurveTo(mx, q.y, mx, q.z, x1 - 4, q.z); g.stroke(); g.restore();
+      const pts = []; for (let i = 0; i <= 12; i++) { const s = i / 12, e = s * s * (3 - 2 * s); pts.push([x0 + (x1 - x0) * s, q.y + (q.z - q.y) * e]); } c.shape(q.a.name + ">" + q.b.name, q.a.name + " > " + q.b.name + " " + fmt(q.l[2]) + (d.unit || ""), pts, max(6, q.t));
+    });
+    const ends = (L, x, s) => L.forEach((o, i) => { const hot = s > 0 && i === d.hotTo, on = c.on(o.name); c.fill(hot ? ink.tension : s < 0 ? ink.accent : ink.fg).box(x - 2, o.y, 4, max(1, o.h)); const a = s < 0 ? "right" : "left", X = x + s * 8, y = o.y + o.h / 2, two = o.h > 26; c.text(o.name, X, y - (two ? 7 : 0), { a, m: lw - 10, c: hot ? ink.tension : on ? ink.fg : ink.fg2 }); if (two) c.text(fmt(o.v) + (d.unit || ""), X, y + 7, { a, m: lw - 10 }); c.hit(o.name, o.name + " " + fmt(o.v) + (d.unit || "") + ", " + round(o.v / all * 100) + "%", s < 0 ? 0 : x - 4, o.y, lw + 4, max(8, o.h)); }); ends(A, x0, -1); ends(B, x1, 1);
+  });
+
+  // { names: [], v: [[from][to]], hot?: name }
+  kind("chord", (c, d) => {
+    const { ink, g } = c, n = d.names.length, tot = d.v.map((r, i) => sum(r) + sum(d.v, (q) => q[i])), all = sum(tot) || 1, R = min(c.w / 2 - 34, c.h / 2 - 14), cx = c.w / 2, cy = c.h / 2, gap = 0.05, k = (TAU - gap * n) / all; let a = -PI / 2;
+    const seg = d.names.map((name, i) => { const o = { name, a, b: a + tot[i] * k, at: a }; a = o.b + gap; return o; }), hot = d.hot; const cut = (o, v) => { const s = o.at; o.at += v * k; return [s, o.at]; };
+    const list = []; d.v.forEach((r, i) => r.forEach((v, j) => { if (v > 0) list.push({ i, j, v, p: cut(seg[i], v), q: cut(seg[j], v) }); }));
+    const lit = (l) => c.on(d.names[l.i]) || c.on(d.names[l.j]), warm = (l) => c.s.over == null && c.s.sel == null && (d.names[l.i] === hot || d.names[l.j] === hot);
+    list.sort((x, y) => lit(x) + warm(x) - lit(y) - warm(y)).forEach((l) => { const at = (t) => [cx + cos(t) * (R - 7), cy + sin(t) * (R - 7)]; g.beginPath(); g.arc(cx, cy, R - 7, l.p[0], l.p[1]); g.quadraticCurveTo(cx, cy, ...at(l.q[0])); g.arc(cx, cy, R - 7, l.q[0], l.q[1]); g.quadraticCurveTo(cx, cy, ...at(l.p[0])); g.closePath(); c.fill(warm(l) ? ink.tension : lit(l) ? ink.accent : ink.mid, (warm(l) || lit(l) ? 0.72 : 0.26) * c.p); g.fill(); });
+    seg.forEach((o, i) => { const on = c.on(o.name), m = (o.a + o.b) / 2; c.fill(o.name === hot ? ink.tension : on ? ink.fg : ink.accent).wedge(cx, cy, R - 4, R, o.a, o.a + (o.b - o.a) * c.p).paint(); const s = cos(m); c.text(o.name, cx + s * (R + 6), cy + sin(m) * (R + 8), { a: s < -0.2 ? "right" : s > 0.2 ? "left" : "center", c: on ? ink.fg : ink.fg3, m: 60 }); c.arcHit(o.name, o.name + " " + fmt(tot[i]), cx, cy, R * 0.55, R + 12, o.a, o.b); });
+  });
+
+  // { series: [{ name, v: [], hot? }], x?: [labels] }
+  kind("stream", (c, d) => {
+    const { ink } = c, n = d.series[0].v.length, tot = [...Array(n).keys()].map((i) => sum(d.series, (s) => s.v[i])), m = top(tot) || 1, h = c.h - (d.x ? 18 : 0), k = h / m, tone = [ink.grey, ink.deep, ink.accent, ink.mid, ink.ash], base = tot.map((t) => h / 2 - t * k / 2), x = (i) => i / (n - 1) * c.w; let t = 0;
+    c.g.save(); c.g.beginPath(); c.g.rect(0, 0, c.w * c.p, h); c.g.clip();
+    d.series.forEach((s) => { const up = base.map((y, i) => [x(i), y]), dn = base.map((y, i) => [x(i), y + s.v[i] * k]); s.v.forEach((v, i) => { base[i] += v * k; }); const pts = [...up, ...dn.reverse()], on = c.on(s.name); c.way(pts, 1).fill(s.hot ? ink.tension : tone[t++ % 5], on ? 1 : 0.86).paint(); c.line(on ? ink.fg : ink.bg, 1).stroke(); c.shape(s.name, s.name + ", now " + fmt(s.v[n - 1]), pts); const w = s.v.indexOf(top(s.v)), H0 = s.v[w] * k; if (H0 > 15) c.text(s.name, max(4, min(c.w - 70, x(w))), up[w][1] + H0 / 2, { c: ink.fg, m: 90 }); });
+    c.g.restore(); if (d.x) d.x.forEach((l, i) => c.text(l, i / (d.x.length - 1) * c.w, c.h - 6, { a: i ? (i === d.x.length - 1 ? "right" : "center") : "left" }));
+  });
+
+  /* ================= TIME: when it happened, whether it is getting worse ================= */
+
+  // { v: [], min?, max?, limit?, below?, unit?, x?: [labels] }   the part past the limit is hot
+  kind("trace", (c, d) => {
+    const { ink, g } = c, n = d.v.length, lo = min(d.min == null ? Infinity : d.min, low(d.v), d.limit == null ? Infinity : d.limit), hi = max(d.max == null ? -Infinity : d.max, top(d.v), d.limit == null ? -Infinity : d.limit), h = c.h - (d.x ? 18 : 2), gx = c.w - 44, y = (v) => 6 + (hi - v) / (hi - lo || 1) * (h - 12), x = (i) => i / (n - 1) * gx, pts = d.v.map((v, i) => [x(i), y(v)]);
+    c.line(ink.edge); for (let i = 0; i <= 4; i++) c.hair(0, 6 + i / 4 * (h - 12), gx, 6 + i / 4 * (h - 12)); c.text(fmt(hi), c.w, 8, { a: "right" }); c.text(fmt(lo), c.w, h - 6, { a: "right" });
+    const run = (col, y0, y1) => { if (y1 <= y0) return; g.save(); g.beginPath(); g.rect(0, y0, gx * c.p, y1 - y0); g.clip(); c.way([...pts, [gx, h - 6], [0, h - 6]], 1).fill(col, 0.13).paint(); c.way(pts).line(col, 1.5).stroke(); g.restore(); };
+    if (d.limit != null) { const q = y(d.limit); run(d.below ? ink.accent : ink.tension, 0, q); run(d.below ? ink.tension : ink.accent, q, c.h); g.setLineDash([3, 4]); c.line(ink.tension, 1, 0.8).hair(0, q, gx, q); g.setLineDash([]); if (q > 20 && q < h - 18) c.text(fmt(d.limit), c.w, q, { a: "right", c: ink.tension }); } else run(ink.accent, 0, c.h);
+    const past = (v) => d.limit != null && (d.below ? v < d.limit : v > d.limit), e = pts[n - 1]; if (c.p > 0.95) c.fill(past(d.v[n - 1]) ? ink.tension : ink.fg).disc(e[0], e[1], 3);
+    d.v.forEach((v, i) => { const t = (d.at ? d.at[i] + "  " : "") + fmt(v) + (d.unit || ""); c.hit(i, t, x(i) - gx / n / 2, 0, gx / n, h); if (c.on(i)) { c.line(ink.fg, 1, 0.5).hair(x(i), 0, x(i), h); c.fill(ink.fg).disc(x(i), y(v), 3); } });
+    if (d.x) d.x.forEach((l, i) => c.text(l, i / (d.x.length - 1) * gx, c.h - 6, { a: i ? (i === d.x.length - 1 ? "right" : "center") : "left" }));
+  });
+
+  // { rows: [[open, high, low, close]], at?: [labels] }   filled accent = up, outline = down
+  kind("candles", (c, d) => {
+    const { ink, g } = c, n = d.rows.length, lo = low(d.rows, (r) => r[2]), hi = top(d.rows, (r) => r[1]), gx = c.w - 52, st = gx / n, y = (v) => 8 + (hi - v) / (hi - lo || 1) * (c.h - 16), last = d.rows[n - 1][3];
+    c.line(ink.edge); for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo) * i / 3; c.hair(0, y(v), gx, y(v)); if (abs(y(v) - y(last)) > 14) c.text(fmt(v), c.w, y(v), { a: "right" }); }
+    d.rows.forEach((r, i) => { if (i / n > c.p) return; const x = i * st + st / 2, up = r[3] >= r[0], on = c.on(i), col = on ? ink.fg : up ? ink.accent : ink.grey, a = y(max(r[0], r[3])), b = max(1, y(min(r[0], r[3])) - a), w = max(2, st * 0.62); c.line(col).seg(x, y(r[1]), x, y(r[2])); if (up) c.fill(col).box(x - w / 2, a, w, b); else { c.fill(ink.bg).box(x - w / 2, a, w, b); c.line(col); g.strokeRect(x - w / 2 + 0.5, a + 0.5, w - 1, max(0.5, b - 1)); } c.hit(i, (d.at ? d.at[i] + "  " : "") + "O " + fmt(r[0]) + " H " + fmt(r[1]) + " L " + fmt(r[2]) + " C " + fmt(r[3]), i * st, 0, st, c.h); });
+    c.line(ink.accent, 1, 0.7).hair(0, y(last), gx, y(last)); c.fill(ink.accent).box(gx + 2, y(last) - 8, c.w - gx - 2, 16); c.text(fmt(last), c.w - 3, y(last), { a: "right", c: ink.invert });
+  });
+
+  // { rows: [{ name, v: [] , hot? }], x?: [labels] }   one line per channel, nearer lines hide the ones behind
+  kind("ridges", (c, d) => {
+    const { ink } = c, n = d.rows.length, m = top(d.rows, (r) => top(r.v)) || 1, lw = d.rows[0].name && c.w > 260 ? 52 : 0, h = c.h - (d.x ? 18 : 2), amp = min(h * 0.34, h / n * 4), st = (h - amp) / n, w = c.w - lw, set = d.rows.some((r) => r.hot), peak = set ? null : d.rows.reduce((a, b) => (top(b.v) > top(a.v) ? b : a));
+    d.rows.forEach((r, i) => { const y = amp + (i + 0.6) * st, hot = r.hot || r === peak, on = c.on(r.name), e = H.clamp(c.p * 1.7 - i / n * 0.7), pts = r.v.map((v, k) => [lw + k / (r.v.length - 1) * w, y - v / m * amp * e]); c.way([...pts, [c.w, y + 2], [lw, y + 2]], 1).fill(ink.bg).paint(); c.way(pts).line(on ? ink.fg : hot ? ink.tension : mix(ink.fg3, ink.fg, i / n * 0.6), on || hot ? 1.5 : 1).stroke(); if (lw && (st > 11 || i % ceil(12 / st) === 0 || on || hot)) c.text(r.name, 0, y - 2, { m: lw - 6, c: on ? ink.fg : hot ? ink.tension : ink.fg3, back: on || hot }); c.hit(r.name, r.name + ", peak " + fmt(top(r.v)), 0, y - st, c.w, st); });
+    if (d.x) d.x.forEach((l, i) => c.text(l, lw + i / (d.x.length - 1) * w, c.h - 6, { a: i ? (i === d.x.length - 1 ? "right" : "center") : "left" }));
+  });
+
+  // { v: long signal, rows, limit, names?: [per row] }   a long record folded like a drum paper
+  kind("drum", (c, d) => {
+    const { ink, g } = c, R = d.rows, n = floor(d.v.length / R), lw = d.names ? 44 : 0, st = c.h / R, w = c.w - lw, k = st * 1.5 / (top(d.v, abs) || 1);
+    for (let r = 0; r < R; r++) { if (r / R > c.p) break; const y = st * (r + 0.5), v = d.v.slice(r * n, (r + 1) * n), m = top(v, abs), hot = m > d.limit, on = c.on(r); g.beginPath(); v.forEach((q, i) => { const x = lw + i / (n - 1) * w, z = y - q * k; i ? g.lineTo(x, z) : g.moveTo(x, z); }); c.line(on ? ink.fg : hot ? ink.tension : ink.mid, hot ? 1.3 : 1); g.stroke(); if (lw && (st > 11 || r % ceil(12 / st) === 0)) c.text(d.names[r], 0, y, { c: hot ? ink.tension : ink.fg3, m: lw - 6 }); c.hit(r, (d.names ? d.names[r] : "Row " + (r + 1)) + ", peak " + fmt(m), 0, y - st / 2, c.w, st); }
+  });
+
+  // { rows: [{ name, v: [signed] }], band, unit?, x? }   folded areas: accent above zero, hot below
+  kind("horizon", (c, d) => {
+    const { ink, g } = c, n = d.rows.length, h = (c.h - (d.x ? 18 : 0)) / n, lw = min(c.w * 0.26, 96), w = c.w - lw - 48, N = 3;
+    d.rows.forEach((r, i) => { const y = i * h, on = c.on(r.name), v = r.v, now = v[v.length - 1]; g.save(); g.beginPath(); g.rect(lw, y + 1, w * c.p, h - 2); g.clip(); c.fill(ink.ash, 0.25).box(lw, y + 1, w, h - 2);
+      for (const s of [1, -1]) for (let b = 0; b < N; b++) { const pts = v.map((q, k) => [lw + k / (v.length - 1) * w, y + h - 1 - H.clamp((q * s - b * d.band) / d.band) * (h - 2)]); c.way([[lw, y + h - 1], ...pts, [lw + w, y + h - 1]], 1).fill(s > 0 ? [ink.deep, ink.mid, ink.accent][b] : [ink.hotdeep, ink.hotmid, ink.tension][b]).paint(); }
+      g.restore(); c.text(r.name, 0, y + h / 2, { m: lw - 8, c: on ? ink.fg : ink.fg2 }); c.text(signed(now), c.w, y + h / 2, { a: "right", c: now < 0 ? ink.tension : ink.fg }); c.hit(r.name, r.name + " " + signed(low(v)) + " to " + signed(top(v)) + (d.unit || ""), 0, y, c.w, h); });
+    if (d.x) d.x.forEach((l, i) => c.text(l, lw + i / (d.x.length - 1) * w, c.h - 6, { a: i ? (i === d.x.length - 1 ? "right" : "center") : "left" }));
+  });
+
+  // { tasks: [{ name, a, b, done: 0-1, hot? }], now, from, to, x?: [labels] }
+  kind("gantt", (c, d) => {
+    const { ink } = c, n = d.tasks.length, lw = min(110, c.w * 0.32), h = c.h - 20, rh = min(28, h / n), w = c.w - lw - 4, x = (t) => lw + H.clamp((t - d.from) / (d.to - d.from)) * w, L = d.x || [];
+    L.forEach((l, i) => { const q = lw + i / (L.length - 1) * w; c.line(ink.edge).hair(q, 18, q, 18 + n * rh); c.text(l, q, 7, { a: i ? (i === L.length - 1 ? "right" : "center") : "left" }); });
+    d.tasks.forEach((t, i) => { const y = 20 + i * rh + rh / 2, on = c.on(t.name), a = x(t.a), b = a + (x(t.b) - a) * c.p, col = t.hot ? ink.tension : ink.accent; c.line(on ? ink.fg : col, 1); c.g.strokeRect(round(a) + 0.5, round(y) - 4.5, max(2, b - a), 9); c.fill(col, on ? 1 : 0.85).box(a, y - 5, max(0, (b - a) * t.done), 10); c.text(t.name, 0, y, { m: lw - 8, c: on ? ink.fg : t.hot ? ink.tension : ink.fg2 }); c.hit(t.name, t.name + " " + round(t.done * 100) + "%", 0, y - rh / 2, c.w, rh); });
+    const q = x(d.now); c.line(ink.fg).hair(q, 16, q, 20 + n * rh); c.fill(ink.fg).way([[q - 3, 14], [q + 4, 14], [q + 0.5, 19]], 1).paint();
+  });
+
+  // { v: [column][row 0-1], x?, y?: [labels low to high] }   newest column on the right
+  kind("spectro", (c, d) => {
+    const { ink } = c, n = d.v.length, m = d.v[0].length, lw = d.y ? 38 : 0, h = c.h - (d.x ? 18 : 0), w = (c.w - lw) / n, q = h / m;
+    for (let i = 0; i < n * c.p; i++) for (let j = 0; j < m; j++) { const v = d.v[floor(i)][j]; if (v > 0.03) c.fill(ink.ramp(v)).box(lw + floor(i * w), floor(h - (j + 1) * q), ceil(w), ceil(q)); }
+    d.v.forEach((col, i) => { const j = col.indexOf(top(col)); c.hit(i, (d.at ? d.at[i] + "  " : "") + "peak " + (d.y ? d.y[round(j / (m - 1) * (d.y.length - 1))] : j), lw + i * w, 0, w, h); if (c.on(i)) c.line(ink.fg).hair(lw + (i + 0.5) * w, 0, lw + (i + 0.5) * w, h); });
+    if (d.y) d.y.forEach((l, i) => c.text(l, 0, max(7, min(h - 6, h - i / (d.y.length - 1) * h)))); if (d.x) d.x.forEach((l, i) => c.text(l, lw + i / (d.x.length - 1) * (c.w - lw), c.h - 6, { a: i ? (i === d.x.length - 1 ? "right" : "center") : "left" }));
+  });
+
+  // { bins: [count], x?, hot?: index, per? }   one dot is `per` items
+  kind("dots", (c, d) => {
+    const { ink } = c, n = d.bins.length, h = c.h - (d.x ? 18 : 0), st = c.w / n, m = top(d.bins) || 1, r = min(st * 0.4, h / m / 2 * 0.86), dy = min(st, h / m);
+    d.bins.forEach((b, i) => { const x = (i + 0.5) * st, hot = d.hot === i, on = c.on(i), k = round(b * H.clamp(c.p * 1.6 - i / n * 0.6)); c.fill(hot ? ink.tension : on ? ink.accent : ink.fg); c.g.beginPath(); for (let j = 0; j < k; j++) { const y = h - (j + 0.5) * dy; c.g.moveTo(x + r, y); c.g.arc(x, y, r, 0, TAU); } c.g.fill(); c.hit(i, (d.at ? d.at[i] + ": " : "") + round(b * (d.per || 1)), i * st, 0, st, h); });
+    if (d.x) d.x.forEach((l, i) => c.text(l, i / (d.x.length - 1) * c.w, c.h - 6, { a: i ? (i === d.x.length - 1 ? "right" : "center") : "left" }));
+  });
+
+  /* ================= STATE: what each unit is doing right now ================= */
+
+  // { items: [{ name, v: 0-1, state?: "ok" | "low" | "fail" | "busy" | "off" }], cols? }
+  kind("cells", (c, d) => {
+    const { ink, g } = c, n = d.items.length, C = d.cols || ceil(sqrt(n * c.w / c.h / 1.15)), R = ceil(n / C), w = c.w / C, h = min(c.h / R, w * 1.6);
+    d.items.forEach((q, i) => { const x = (i % C) * w + 2, y = floor(i / C) * h + 2, W = w - 4, Q = h - 4, on = c.on(q.name), fail = q.state === "fail", lowv = q.state === "low", f = Q * q.v * H.clamp(c.p * 1.8 - i / n * 0.8);
+      if (fail) { c.fill(ink.hotdeep).box(x, y, W, Q); c.hatch(x, y, W, Q, ink.tension); } else if (q.state !== "off") c.fill(lowv ? ink.tension : q.state === "busy" ? ink.accent : ink.mid, 0.9).box(x, y + Q - f, W, f); if (q.state === "busy") c.hatch(x, y + Q - f, W, f, ink.bg);
+      c.line(on || c.sel(q.name) ? ink.fg : fail || lowv ? ink.tension : ink.strong, 1); g.strokeRect(round(x) + 0.5, round(y) + 0.5, round(W) - 1, round(Q) - 1); if (W > c.wide(q.name) + 6 && Q > 16) c.text(q.name, x + W / 2, y + 9, { a: "center", c: fail || q.state === "off" ? ink.fg2 : ink.fg, back: fail }); c.hit(q.name, q.name + " " + round(q.v * 100) + "%" + (q.state && q.state !== "ok" ? ", " + q.state : ""), x, y, W, Q); });
+  });
+
+  // { rows: [name], cols: [name], v: [[0-1]], hot?: [row, col] }
+  kind("matrix", (c, d) => {
+    const { ink, g } = c, lw = min(64, top(d.rows, (r) => c.wide(r)) + 8), w = (c.w - lw) / d.cols.length, h = (c.h - 18) / d.rows.length;
+    d.rows.forEach((r, i) => { const y = 18 + i * h; if (h > 10) c.text(r, 0, y + h / 2, { m: lw - 6, c: s(i, -1) ? ink.fg : ink.fg3 }); d.cols.forEach((q, j) => { const x = lw + j * w, v = d.v[i][j], id = i * 1000 + j, hot = d.hot && d.hot[0] === i && d.hot[1] === j; c.fill(hot ? ink.tension : ink.ramp(v), H.clamp(c.p * 2 - (i + j) / (d.rows.length + d.cols.length))).box(x + 1, y + 1, w - 2, h - 2); if (c.on(id)) { c.line(ink.fg); g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); } c.hit(id, r + " / " + q + " " + fmt(v), x, y, w, h); }); });
+    const every = ceil((top(d.cols, (q) => c.wide(q)) + 6) / w); d.cols.forEach((q, j) => { if (j % every === 0) c.text(q, lw + (j + 0.5) * w, 8, { a: "center", c: s(-1, j) ? ink.fg : ink.fg3 }); });
+    function s(i, j) { const o = c.s.over; return o != null && (floor(o / 1000) === i || (i < 0 && o % 1000 === j)); }
+  });
+
+  // { text: "00:32", hot? }   digits, colon, dot, minus and space; unlit segments stay visible
+  const SEG = { 0: 63, 1: 6, 2: 91, 3: 79, 4: 102, 5: 109, 6: 125, 7: 7, 8: 127, 9: 111, "-": 64, " ": 0, E: 121, A: 119, L: 56, C: 57, F: 113, H: 118, P: 115 };
+  kind("segments", (c, d) => {
+    const { ink } = c, chars = [...d.text], u = sum(chars, (q) => (/[:.]/.test(q) ? 0.36 : 1)) + (chars.length - 1) * 0.16, W = min(c.w / u, (c.h - 4) * 0.56), Q = W / 0.56, t = max(2, W * 0.13), g = max(1, t * 0.14), col = d.hot ? ink.tension : ink.fg; let x = (c.w - W * u) / 2; const y = (c.h - Q) / 2, m = (Q - t) / 2;
+    const bar = (X, Y, L, v) => { const q = t / 2; c.way(v ? [[X, Y + g], [X + q, Y + q + g], [X + q, Y + L - q - g], [X, Y + L - g], [X - q, Y + L - q - g], [X - q, Y + q + g]] : [[X + g, Y], [X + q + g, Y - q], [X + L - q - g, Y - q], [X + L - g, Y], [X + L - q - g, Y + q], [X + q + g, Y + q]], 1).paint(); };
+    chars.forEach((q) => { if (q === ":" || q === ".") { c.fill(col); if (q === ":") c.box(x + W * 0.18 - t / 2, y + Q * 0.3, t, t); c.box(x + W * 0.18 - t / 2, q === ":" ? y + Q * 0.62 : y + Q - t, t, t); x += W * 0.52; return; } const b = SEG[q] || 0, l = x + t / 2, r = x + W - t / 2, a = y + t / 2; [[l, a, 0], [r, a, 1], [r, a + m, 1], [l, a + 2 * m, 0], [l, a + m, 1], [l, a, 1], [l, a + m, 0]].forEach(([X, Y, v], i) => { const on = (b >> i) & 1; c.fill(on ? col : ink.ash, on ? 1 : 0.24); bar(X, Y, v ? m : r - l, v); }); x += W * 1.16; });
+    c.s.cv.setAttribute("aria-label", d.text);
+  });
+
+  // { v, min?, max, warn?, unit?, label? }   the band past `warn` is hot
+  kind("gauge", (c, d) => {
+    const { ink } = c, lo = d.min || 0, R = min(c.w / 2 - 6, (c.h - 6) / 1.62), cx = c.w / 2, cy = R + 4, A = 150 * D, S = 240 * D, k = (v) => A + H.clamp((v - lo) / (d.max - lo)) * S, hot = d.warn != null && d.v >= d.warn, a = k(lo + (d.v - lo) * c.p);
+    for (let i = 0; i <= 48; i++) { const q = A + S * i / 48, big = i % 8 === 0, v = lo + (d.max - lo) * i / 48, red = d.warn != null && v >= d.warn; c.line(q <= a ? (red ? ink.tension : ink.accent) : red ? ink.hotmid : ink.strong, big ? 2 : 1).seg(cx + cos(q) * R * (big ? 0.82 : 0.88), cy + sin(q) * R * (big ? 0.82 : 0.88), cx + cos(q) * R, cy + sin(q) * R); if (big && R > 62) c.text(fmt(v), cx + cos(q) * R * 0.68, cy + sin(q) * R * 0.68, { a: "center", c: red ? ink.tension : ink.fg3 }); }
+    c.line(hot ? ink.tension : ink.fg, 3).seg(cx + cos(a) * R * 0.78, cy + sin(a) * R * 0.78, cx + cos(a) * (R + 4), cy + sin(a) * (R + 4));
+    c.text(fmt(lo + (d.v - lo) * c.p), cx, cy + R * 0.02, { a: "center", size: max(20, round(R * 0.3)), c: hot ? ink.tension : ink.fg }); c.text((d.label || "") + (d.unit ? " " + d.unit : ""), cx, cy + R * 0.45, { a: "center", m: R * 1.2 }); c.dot("v", fmt(d.v) + (d.unit || "") + (d.warn != null ? ", limit " + fmt(d.warn) : ""), cx, cy, R);
+  });
+
+  // { cols: [{ name, v: 0-1 }], n?, warn?: 0-1 }   blocks stacked from the floor; the top block holds the level
+  kind("levels", (c, d) => {
+    const { ink } = c, n = d.n || 16, w = c.w / d.cols.length, h = (c.h - 18) / n, W = min(w - 4, 34);
+    d.cols.forEach((q, i) => { const x = i * w + (w - W) / 2, lit = round(q.v * n * c.p), on = c.on(q.name); for (let j = 0; j < n; j++) { const red = d.warn != null && (j + 1) / n > d.warn, y = (n - 1 - j) * h; c.fill(j >= lit ? ink.ash : red ? ink.tension : j === lit - 1 || on ? ink.fg : ink.accent, j >= lit ? 0.25 : 1).box(x, y, W, max(1, h - 2)); } c.text(q.name, i * w + w / 2, c.h - 6, { a: "center", m: w - 2, c: on ? ink.fg : ink.fg3 }); c.hit(q.name, q.name + " " + round(q.v * 100) + "%", i * w, 0, w, c.h); });
+  });
+
+  // { rows: [{ name, v: [0 | 1], hot? }], at?: index }   on and off over time
+  kind("logic", (c, d) => {
+    const { ink, g } = c, n = d.rows.length, lw = min(84, c.w * 0.3), h = c.h / n, w = c.w - lw;
+    d.rows.forEach((r, i) => { const N = r.v.length, st = w / N, a = i * h + h * 0.26, b = i * h + h * 0.76, on = c.on(r.name), bit = (v) => (round(v) ? a : b); c.line(ink.edge).hair(lw, b + 3, c.w, b + 3); g.save(); g.beginPath(); g.rect(lw, i * h, w * c.p, h); g.clip(); r.v.forEach((v, k) => { if (round(v)) c.fill(r.hot ? ink.tension : ink.accent, 0.12).box(lw + k * st, a, st, b - a); }); g.beginPath(); r.v.forEach((v, k) => { const y = round(bit(v)) + 0.5; k ? g.lineTo(lw + k * st, y) : g.moveTo(lw, y); g.lineTo(lw + (k + 1) * st, y); }); c.line(r.hot ? ink.tension : on ? ink.fg : ink.accent, 1.4); g.stroke(); g.restore(); c.text(r.name, 0, i * h + h / 2, { m: lw - 8, c: on ? ink.fg : r.hot ? ink.tension : ink.fg2 }); c.hit(r.name, r.name + ", on " + round(sum(r.v) / N * 100) + "% of the time", 0, i * h, c.w, h); });
+    if (d.at != null) { const x = lw + d.at / d.rows[0].v.length * w; c.line(ink.tension).hair(x, 0, x, c.h); }
+  });
+
+  /* ================= SPACE: where it is ================= */
+
+  // Land on a 3 degree grid, one bit a cell, worked out from Natural Earth 1:110m (public domain).
+  const LAND = "00000000000000000000000000000000000000000000000000000000000000000001fe0ff800000000000000000000000fe3fffc00d00000180000000000192fc7fff80000002003800000000018bec07ff800000201fff4100003c003cbf83fe0000c0037ffffff8087ffffffae3f80007fcff7ffffffff03ffffffbc1c0600effffffffffffe07fffff8300c0003dfffffffffff5c0083fff83a000022cfffffffffe0400000fffe3f0000209fffffffff80c000007fffbf80005ffffffffffff08000001ffffc00001ffffffffffff00000001ffffc00001ffd7bffffffd00000001ffff800005df877ffffff900000001fffe000007073fbfffff6000000001fffe000007097fbfffffa200000000fffc000003e00fffffff0c000000007ff8000007f98fffffff90000000001f0800000fffef7fffff80000000000f0000001fffff8fffff0000000000060400001ffff7f1fdfc0000000000072080001ffff3e0f1e8000000000001e000003ffffbc0e1f08000000000003000003fffff00607000000000000011d0001fffff80601000000000000003f0000fffff80000040000000000003fe00043fff00008300000000000003fe00001ffe00006e00000000000007ff80001ffc00002688000000000007ffe0000ff800002007000000000007fff0000ff800000c03800000000003fff0000ff800000000000000000001ffe0000ffc80000019000000000000ffe0000ff98000007d8000000000007fe0000ff1000000ff8000000000007fc00007f3000003ffc00000000000ff000007e0000003ffe00000000000ff000007e0000003ffe00000000000fe000003c0000001ffe00000000000fc0000020000000103c00000000001f80000000000000001c02000000001e00000000000000000002000000000c00000000000000000004000000001c000000000000000000080000000018000000000000000000000000000018000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000004000000000f01fffff800000000000e000002efffefffffffc00000102f4f0001fffffffffffffff0001ffffff8001fffffffffffffffe0023fffffc01c3fffffffffffffffc0007fffffff3fffffffffffffffffe0ffdfffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
+  const land = []; for (let j = 0; j < 60; j++) for (let i = 0; i < 120; i++) if ((parseInt(LAND[j * 30 + (i >> 2)], 16) >> (3 - (i & 3))) & 1) { const la = 88.5 - j * 3; if (la > -78 && i % ceil(1 / max(0.2, cos(la * D))) === 0) land.push([la, i * 3 - 178.5]); }
+  const vec = ([la, lo]) => [cos(la * D) * sin(lo * D), sin(la * D), cos(la * D) * cos(lo * D)];
+  // { places: [{ name, at: [lat, lon] }], routes: [{ name, from, to, done?: 0-1, hot? }], lat?, lon?, spin? }
+  kind("globe", (c, d, m) => {
+    const { ink, g } = c, R = min(c.w, c.h) / 2 - 12, cx = c.w / 2, cy = c.h / 2, P = Object.fromEntries(d.places.map((p) => [p.name, vec(p.at)]));
+    const want = c.s.sel != null && d.routes.find((r) => r.name === c.s.sel); let lat = d.lat || 20, lon = d.lon || 0; if (want) { const a = P[want.from], b = P[want.to], q = a.map((v, i) => v + b[i]), l = hypot(...q) || 1; lat = Math.asin(q[1] / l) / D * 0.8; lon = atan2(q[0], q[2]) / D; }
+    if (m.lon == null || c.still) { m.lon = lon; m.lat = lat; } const dl = ((lon - m.lon + 540) % 360) - 180, dt = m.ms ? min(0.05, (c.ms - m.ms) / 1000) : 0; m.ms = c.ms; m.lon += dl * (1 - Math.exp(-3.4 * dt)); m.lat += (lat - m.lat) * (1 - Math.exp(-3.4 * dt)); m.go = abs(dl) > 0.05 || abs(lat - m.lat) > 0.05;
+    const sl = sin(m.lon * D), cl = cos(m.lon * D), sp = sin(m.lat * D), cp = cos(m.lat * D), pj = ([x, y, z], k = 1) => { const X = x * cl - z * sl, Z = x * sl + z * cl; return [cx + X * R * k, cy - (y * cp - Z * sp) * R * k, y * sp + Z * cp]; };
+    c.line(ink.strong).ring(cx, cy, R); c.line(ink.border).ring(cx, cy, R + 7); for (let i = 0; i < 72; i++) { const a = i * 5 * D, l = i % 18 ? 3 : 8; c.line(i % 18 ? ink.border : ink.accent).seg(cx + cos(a) * (R + 7), cy + sin(a) * (R + 7), cx + cos(a) * (R + 7 - l), cy + sin(a) * (R + 7 - l)); }
+    const arc = (f, n) => { g.beginPath(); let up = true; for (let i = 0; i <= n; i++) { const q = pj(f(i / n)); if (q[2] < 0) up = true; else { up ? g.moveTo(q[0], q[1]) : g.lineTo(q[0], q[1]); up = false; } } g.stroke(); };
+    c.line(ink.border, 1, 0.8); for (let i = -60; i <= 60; i += 30) arc((t) => vec([i, t * 360]), 60); for (let i = 0; i < 360; i += 30) arc((t) => vec([t * 180 - 90, i]), 30);
+    const s = max(1.3, R / 120); for (const l of land) { const q = pj(l.v || (l.v = vec(l))); if (q[2] > 0) c.fill(ink.mid, (0.5 + q[2] * 0.5) * c.p).box(q[0] - s / 2, q[1] - s / 2, s, s); }
+    const ends = new Set();
+    for (const pass of [0, 1]) d.routes.forEach((r) => {
+      const on = c.on(r.name), lit = on || r.hot; if (lit !== !!pass) return; const a = P[r.from], b = P[r.to], w = Math.acos(H.clamp(sum(a, (v, i) => v * b[i]), -1, 1)) || 0.001, at = (t) => { const k = 1 + sin(t * PI) * w * 0.045, u = sin((1 - t) * w) / sin(w) * k, v = sin(t * w) / sin(w) * k; return a.map((q, i) => q * u + b[i] * v); }, pts = []; for (let i = 0; i <= 40; i++) { const q = pj(at(i / 40)); if (q[2] > -0.05) pts.push(q); }
+      const col = r.hot ? ink.tension : on ? ink.fg : ink.accent; c.line(col, lit ? 1 : 0.8, lit ? 0.5 : 0.35); arc(at, 40); if (r.done != null) { c.line(col, lit ? 2.2 : 1.2); arc((t) => at(t * r.done * c.p), 40); const q = pj(at(r.done * c.p)); if (q[2] > 0) { c.fill(r.hot ? ink.tension : ink.fg).disc(q[0], q[1], lit ? 3.5 : 2); if (lit) c.line(col).ring(q[0], q[1], 8); c.dot(r.name, r.name + " " + r.from + " > " + r.to + " " + round(r.done * 100) + "%", q[0], q[1], 9); } } if (lit) { ends.add(r.from); ends.add(r.to); } if (pts.length > 1) c.shape(r.name, r.name + " " + r.from + " > " + r.to + (r.done != null ? " " + round(r.done * 100) + "%" : ""), pts, 9);
+    });
+    d.places.forEach((p) => { const q = pj(P[p.name]); if (q[2] < 0) return; const lit = ends.has(p.name); c.fill(lit ? ink.fg : ink.fg3).disc(q[0], q[1], lit ? 2.5 : 1.6); if (lit || (R > 150 && q[2] > 0.35)) c.text(p.name, q[0] + 7, q[1] - 8, { c: lit ? ink.fg : ink.fg3, back: lit }); });
+    if (m.go) H.wake(); c.s.dirty = c.s.dirty || m.go;
+  });
+
+  // { blips: [{ name, deg, r: 0-1, hot? }], rings?: [label], sweep? }   blips fade until the beam returns
+  kind("radar", (c, d) => {
+    const { ink, g } = c, R = min(c.w, c.h) / 2 - 14, cx = c.w / 2, cy = c.h / 2, a = c.still ? -60 : c.ms * 0.045 % 360;
+    c.line(ink.border); for (let i = 1; i <= 4; i++) { c.ring(cx, cy, R * i / 4); if (d.rings && d.rings[i - 1]) c.text(d.rings[i - 1], cx + 4, cy - R * i / 4 + 8); } c.seg(cx - R, cy, cx + R, cy).seg(cx, cy - R, cx, cy + R); for (let i = 0; i < 72; i++) { const q = i * 5 * D; c.line(i % 6 ? ink.border : ink.strong).seg(cx + cos(q) * R, cy + sin(q) * R, cx + cos(q) * (R + (i % 6 ? 3 : 6)), cy + sin(q) * (R + (i % 6 ? 3 : 6))); }
+    for (let i = 0; i < 26; i++) { const q = (a - 90 - i * 2) * D; c.fill(ink.accent, 0.2 * (1 - i / 26)); g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, q - 2.2 * D, q); g.closePath(); g.fill(); } c.line(ink.accent, 1.4).seg(cx, cy, cx + cos((a - 90) * D) * R, cy + sin((a - 90) * D) * R);
+    d.blips.forEach((b) => { const q = (b.deg - 90) * D, x = cx + cos(q) * R * b.r, y = cy + sin(q) * R * b.r, on = c.on(b.name), age = ((a - b.deg) % 360 + 360) % 360 / 360, al = c.still || on || b.hot ? 1 : 1 - age * 0.65, col = b.hot ? ink.tension : on ? ink.fg : ink.accent; c.fill(col, al).box(x - 2.5, y - 2.5, 5, 5); if (on || b.hot) { c.line(col); g.strokeRect(round(x) - 7.5, round(y) - 7.5, 15, 15); } if (R > 80 || on || b.hot) c.text(b.name, x + 11, y, { c: col, al, back: on }); c.dot(b.name, b.name + " bearing " + round(b.deg) + ", " + round(b.r * 100) + "% range", x, y, 9); });
+  }, true);
+
+  // { z: [row][col], levels?, path?: [[x, y] 0-1], marks?: [{ name, x, y, hot? }], area?: [[x, y]] }
+  kind("contour", (c, d) => {
+    const { ink, g } = c, R = d.z.length - 1, C = d.z[0].length - 1, f = d.z.flat(), lo = low(f), hi = top(f), N = d.levels || 9, sx = c.w / C, sy = c.h / R;
+    c.fill(ink.deep, 0.22).box(0, 0, c.w, c.h); c.line(ink.border, 1, 0.6); for (let i = 1; i < 8; i++) c.hair(c.w * i / 8, 0, c.w * i / 8, c.h).hair(0, c.h * i / 8, c.w, c.h * i / 8);
+    for (let n = 1; n <= N; n++) { const L = lo + (hi - lo) * n / (N + 1); g.beginPath(); for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) { const v = [d.z[j][i], d.z[j][i + 1], d.z[j + 1][i + 1], d.z[j + 1][i]], q = [], e = (a, b, x0, y0, x1, y1) => { if ((v[a] > L) !== (v[b] > L)) { const t = (L - v[a]) / (v[b] - v[a]); q.push((i + x0 + (x1 - x0) * t) * sx, (j + y0 + (y1 - y0) * t) * sy); } }; e(0, 1, 0, 0, 1, 0); e(1, 2, 1, 0, 1, 1); e(2, 3, 1, 1, 0, 1); e(3, 0, 0, 1, 0, 0); for (let k = 0; k + 3 < q.length; k += 4) { g.moveTo(q[k], q[k + 1]); g.lineTo(q[k + 2], q[k + 3]); } } c.line(n % 4 ? ink.mid : ink.accent, 1, (n % 4 ? 0.6 : 0.8) * H.clamp(c.p * 2 - n / N)); g.stroke(); }
+    const xy = (p) => [p[0] * c.w, p[1] * c.h]; if (d.area) { const q = d.area.map(xy); c.way(q, 1).fill(ink.tension, 0.18).paint(); c.line(ink.tension).stroke(); }
+    if (d.path) { const q = d.path.map(xy); const n = max(1, (q.length - 1) * c.p), k = floor(n), t = n - k, cut = q.slice(0, k + 1); if (q[k + 1]) cut.push([q[k][0] + (q[k + 1][0] - q[k][0]) * t, q[k][1] + (q[k + 1][1] - q[k][1]) * t]); c.way(cut).line(ink.bg, 5, 0.7).stroke(); c.line(ink.fg, 1.6).stroke(); c.fill(ink.fg).disc(...cut[cut.length - 1], 3); }
+    (d.marks || []).forEach((m) => { const [x, y] = xy([m.x, m.y]), on = c.on(m.name), col = m.hot ? ink.tension : on ? ink.fg : ink.accent; c.line(col, 1.4).ring(x, y, 5); c.fill(col).disc(x, y, 1.6); c.text(m.name, x + 10, y, { c: m.hot ? ink.tension : ink.fg, back: true }); c.dot(m.name, m.name + (m.v != null ? " " + m.v : ""), x, y, 11); });
+  });
+
+  // Isometric helpers shared by blocks and towers.
+  const iso = (c, n, m, zh) => { const u = min(c.w / (n + m), (c.h - zh) / ((n + m) / 2)) , ox = c.w / 2 + (m - n) * u / 2, oy = zh + (c.h - zh - (n + m) * u / 2) / 2; return { u, at: (x, y, z) => [ox + (x - y) * u, oy + (x + y) * u / 2 - z] }; };
+  // { z: [row][col], mark?: [row, col], label?, unit? }   a height field in blocks; the marked block is hot
+  kind("blocks", (c, d) => {
+    const { ink } = c, R = d.z.length, C = d.z[0].length, f = d.z.flat(), lo = low(f), hi = top(f), zh = min(c.h * 0.34, 90), { at } = iso(c, R, C, zh); let tip = null;
+    for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) { const v = (d.z[j][i] - lo) / (hi - lo || 1), z = 4 + v * (zh - 6) * H.clamp(c.p * 1.8 - (i + j) / (R + C) * 0.8), id = j * 1000 + i, hot = d.mark && d.mark[0] === j && d.mark[1] === i, on = c.on(id), col = hot ? ink.tension : on ? ink.fg : v < 0.08 ? ink.ash : mix(ink.deep, ink.accent, v * 0.9), q = [at(i, j, z), at(i + 1, j, z), at(i + 1, j + 1, z), at(i, j + 1, z)], l = [q[3], q[2], at(i + 1, j + 1, 0), at(i, j + 1, 0)], r = [q[2], q[1], at(i + 1, j, 0), at(i + 1, j + 1, 0)];
+      c.way(l, 1).fill(mix(ink.bg, col, 0.45)).paint(); c.way(r, 1).fill(mix(ink.bg, col, 0.28)).paint(); c.way(q, 1).fill(col).paint(); if (R * C < 500) { c.line(ink.bg, 0.6, 0.8); c.stroke(); } if (hot) tip = at(i + 0.5, j + 0.5, z); c.shape(id, (d.rowNames ? d.rowNames[j] : "Row " + (j + 1)) + " / " + (d.colNames ? d.colNames[i] : i + 1) + " " + fmt(d.z[j][i]) + (d.unit || ""), q); }
+    if (tip && d.label) { c.line(ink.tension).seg(tip[0], tip[1], tip[0], 14); c.text(d.label, tip[0] + 6, 9, { c: ink.tension, back: true }); }
+  });
+
+  // { items: [{ name, x, y, v, hot? }], unit? }   x and y are 0-1 on the floor, v is the height
+  kind("towers", (c, d) => {
+    const { ink, g } = c, zh = c.h * 0.42, { u, at } = iso(c, 10, 10, zh), m = top(d.items, (i) => i.v) || 1, rx = u * 0.62, ry = rx / 2; let tip = null;
+    c.line(ink.border); for (let i = 0; i <= 10; i += 2) { c.seg(...at(i, 0, 0), ...at(i, 10, 0)); c.seg(...at(0, i, 0), ...at(10, i, 0)); }
+    [...d.items].sort((a, b) => a.x + a.y - b.x - b.y).forEach((i, k) => { const [x, y] = at(i.x * 10, i.y * 10, 0), z = max(2, i.v / m * (zh - 16) * H.clamp(c.p * 1.6 - k / d.items.length * 0.6)), on = c.on(i.name), col = i.hot ? ink.tension : on ? ink.fg : ink.grey; c.fill(mix(ink.bg, col, 0.5)); g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, PI); g.lineTo(x - rx, y - z); g.lineTo(x + rx, y - z); g.closePath(); g.fill(); c.fill(mix(ink.bg, col, 0.32)).box(x, y - z, rx * 0.98, z); c.fill(col); g.beginPath(); g.ellipse(x, y - z, rx, ry, 0, 0, TAU); g.fill(); if (i.hot || on) tip = tip && !on ? tip : [x, y - z, i, on]; c.hit(i.name, i.name + " " + fmt(i.v) + (d.unit || ""), x - rx, y - z - ry, rx * 2, z + ry * 2); });
+    if (tip) { const col = tip[2].hot ? ink.tension : ink.fg; c.line(col).seg(tip[0], tip[1], tip[0], 14); c.text(tip[2].name + " " + fmt(tip[2].v) + (d.unit || ""), tip[0] + 6, 9, { c: col, back: true }); }
+  });
+
+  // { centre, bodies: [{ name, r: 0-1, turn: 0-1, hot? }] }   turn = how far through its cycle; due at the marker
+  kind("orbit", (c, d) => {
+    const { ink, g } = c, rx = c.w / 2 - 10, ry = min(c.h / 2 - 12, rx * 0.62), cx = c.w / 2, cy = c.h / 2, sq = ry / rx; c.line(ink.strong, 1); g.setLineDash([2, 4]); c.seg(cx, cy - ry - 6, cx, cy); g.setLineDash([]); if (d.due) c.text(d.due, cx + 6, 7);
+    c.fill(ink.tension, 0.18).disc(cx, cy, 13); c.fill(ink.tension).disc(cx, cy, 7);
+    d.bodies.forEach((b) => { const R = rx * (0.2 + 0.8 * b.r), on = c.on(b.name), a = -PI / 2 + TAU * b.turn * c.p, x = cx + cos(a) * R, y = cy + sin(a) * R * sq, col = b.hot ? ink.tension : on ? ink.fg : ink.accent; c.line(ink.deep, 1); g.beginPath(); g.ellipse(cx, cy, R, R * sq, 0, 0, TAU); g.stroke(); c.line(col, on || b.hot ? 1.8 : 1.2); g.beginPath(); g.ellipse(cx, cy, R, R * sq, 0, -PI / 2, a); g.stroke(); c.fill(col).disc(x, y, 3.5); c.text(b.name, x + (x + 14 + c.wide(b.name) > c.w ? -9 : 9), y - 8, { a: x + 14 + c.wide(b.name) > c.w ? "right" : "left", c: b.hot ? ink.tension : on ? ink.fg : ink.fg2, back: true }); c.dot(b.name, b.name + " " + round(b.turn * 100) + "% of its cycle", x, y, 11); });
+    if (d.centre) c.text(d.centre, cx, cy + 22, { a: "center", back: true });
+  });
+
+  // { z: [near to far][left to right], path?: [column per row], unit? }   looking along the ground
+  kind("mesh", (c, d) => {
+    const { ink, g } = c, R = d.z.length, C = d.z[0].length, hi = top(d.z.flat()) || 1, hz = c.h * 0.36, at = (i, j, v) => { const t = j / (R - 1), k = 1 / (1 + t * 3.4), y = hz + (c.h - hz) * (k - 1 / 4.4) / (1 - 1 / 4.4); return [c.w / 2 + (i / (C - 1) - 0.5) * c.w * 1.9 * (0.2 + 0.8 * k), y - v / hi * c.h * 0.34 * (0.25 + k * 0.75) * c.p]; };
+    for (let j = R - 1; j >= 0; j--) { const pts = d.z[j].map((v, i) => at(i, j, v)), al = 1 - j / R * 0.7; c.way([...pts, [pts[C - 1][0], c.h + 2], [pts[0][0], c.h + 2]], 1).fill(ink.bg, 0.9).paint(); if (j) { c.line(ink.mid, 1, al * 0.45); g.beginPath(); d.z[j].forEach((v, i) => { if (i % 2) return; const a = at(i, j, v), b = at(i, j - 1, d.z[j - 1][i]); g.moveTo(...a); g.lineTo(...b); }); g.stroke(); } c.way(pts).line(c.on(j) ? ink.fg : ink.accent, 1, c.on(j) ? 1 : al * 0.8).stroke(); }
+    if (d.path) { const pts = d.path.map((i, j) => { const a = floor(i), t = i - a, z = d.z[j]; return at(i, j, z[a] + ((z[a + 1] == null ? z[a] : z[a + 1]) - z[a]) * t); }), n = max(2, round(pts.length * c.p)); c.way(pts.slice(0, n)).line(ink.bg, 5, 0.6).stroke(); c.line(ink.tension, 2).stroke(); const e = pts[n - 1]; c.fill(ink.tension).disc(e[0], e[1], 3); }
+    d.z.forEach((r, j) => { const y = at(0, j, 0)[1], n = j + 1 < R ? at(0, j + 1, 0)[1] : y - 6; c.hit(j, (d.names ? d.names[j] : "Slice " + (j + 1)) + ", highest " + fmt(top(r)) + (d.unit || ""), 0, n, c.w, y - n); });
+  });
+
+  /* ================= RELATIONS: what is connected to what ================= */
+
+  // { nodes: [{ name, x, y, v?: 0-1, hot? }], links: [[i, j]] }   x and y are 0-1; v fills the node like a clock
+  kind("network", (c, d) => {
+    const { ink } = c, r = min(13, min(c.w, c.h) * 0.05), P = d.nodes.map((n) => [r + 6 + n.x * (c.w - 2 * r - 12), r + 6 + n.y * (c.h - 2 * r - 26)]), act = d.nodes.findIndex((n) => c.on(n.name)), near = new Set(act < 0 ? [] : d.links.flatMap((l) => (l[0] === act ? [l[1]] : l[1] === act ? [l[0]] : [])));
+    for (const pass of [0, 1]) d.links.forEach(([i, j]) => { const on = i === act || j === act, hot = d.nodes[i].hot && d.nodes[j].hot; if ((on || hot) !== !!pass) return; const a = P[i], b = P[j]; c.line(on ? ink.fg : hot ? ink.tension : ink.strong, on || hot ? 1.5 : 1).seg(a[0], a[1], a[0] + (b[0] - a[0]) * c.p, a[1] + (b[1] - a[1]) * c.p); });
+    d.nodes.forEach((n, i) => { const [x, y] = P[i], on = i === act, col = n.hot ? ink.tension : ink.accent, q = r * (on ? 1.15 : 1); c.fill(n.hot ? ink.hotdeep : ink.deep).disc(x, y, q); if (n.v != null) c.fill(col).wedge(x, y, 0, q, -PI / 2, -PI / 2 + TAU * n.v * c.p).paint(); c.fill(ink.bg).disc(x, y, q * 0.34); c.line(on || near.has(i) ? ink.fg : col, 1).ring(x, y, q); c.text(n.name, x, y + r + 9, { a: "center", c: on ? ink.fg : n.hot ? ink.tension : ink.fg3, back: true }); c.dot(n.name, n.name + (n.v != null ? " " + round(n.v * 100) + "%" : ""), x, y, r + 3); });
+  });
+
+  // { layers: [[name]], path?: [index per layer], titles? }   every option, and the one taken
+  kind("layers", (c, d) => {
+    const { ink } = c, n = d.layers.length, padX = min(64, c.w * 0.14), P = d.layers.map((l, i) => l.map((_, j) => [padX + i / (n - 1) * (c.w - 2 * padX), 26 + (j + 0.5) / l.length * (c.h - 34)])), path = d.path || [];
+    let act = null; d.layers.forEach((l, i) => l.forEach((q, j) => { if (c.on(q)) act = [i, j]; })); c.line(ink.strong, 1, 0.55);
+    for (let i = 0; i < n - 1; i++) P[i].forEach((a, j) => P[i + 1].forEach((b, k) => { const on = act && ((act[0] === i && act[1] === j) || (act[0] === i + 1 && act[1] === k)); c.line(on ? ink.accent : ink.strong, 1, on ? 0.9 : 0.4).seg(...a, ...b); }));
+    if (path.length) { const q = path.map((j, i) => P[i][j]), m = (q.length - 1) * c.p, k = floor(m), cut = q.slice(0, k + 1); if (q[k + 1]) cut.push([q[k][0] + (q[k + 1][0] - q[k][0]) * (m - k), q[k][1] + (q[k + 1][1] - q[k][1]) * (m - k)]); c.way(cut).line(ink.tension, 2.4).stroke(); }
+    d.layers.forEach((l, i) => { if (d.titles) c.text(d.titles[i], P[i][0][0], 8, { a: "center" }); l.forEach((q, j) => { const [x, y] = P[i][j], hit = path[i] === j, on = c.on(q); c.fill(hit ? ink.tension : on ? ink.fg : ink.grey).disc(x, y, hit || on ? 5 : 4); if (hit || on || l.length < 6) c.text(q, x, y + 13, { a: "center", c: hit ? ink.tension : on ? ink.fg : ink.fg3, back: true, m: c.w / n }); c.dot(q, q, x, y, 11); }); });
+  });
+
+  // { names: [], links: [[i, j, v]], hot?: name }   order on a line, arcs for the pairs
+  kind("arcs", (c, d) => {
+    const { ink, g } = c, n = d.names.length, y = c.h - 24, x = (i) => 10 + i / (n - 1) * (c.w - 20), m = top(d.links, (l) => l[2]) || 1, act = d.names.findIndex((q) => c.on(q)), hi = act >= 0 ? act : d.names.indexOf(d.hot), k = min(1, y * 2 / (c.w - 20) * 1.0), wide = top(d.names, (q) => c.wide(q)) + 6, every = ceil(wide / ((c.w - 20) / (n - 1)));
+    for (const pass of [0, 1]) d.links.forEach(([i, j, v]) => { const on = i === hi || j === hi; if (on !== !!pass) return; const a = x(min(i, j)), b = x(max(i, j)), r = (b - a) / 2; c.line(on ? (act >= 0 ? ink.fg : ink.tension) : ink.accent, 0.8 + v / m * 2.6, on ? 1 : 0.38); g.beginPath(); g.ellipse((a + b) / 2, y, r, r * k * 0.97, 0, PI, PI + PI * c.p); g.stroke(); });
+    const deg = d.names.map((_, i) => sum(d.links, (l) => (l[0] === i || l[1] === i ? l[2] : 0))), M = top(deg) || 1; d.names.forEach((q, i) => { const on = i === hi; c.fill(on ? (act >= 0 ? ink.fg : ink.tension) : ink.fg2).disc(x(i), y, 2 + 3 * deg[i] / M); if (on || (i % every === 0 && (hi < 0 || abs(x(i) - x(hi)) > wide))) c.text(q, x(i), c.h - 7, { a: "center", c: on ? ink.fg : ink.fg3 }); c.hit(q, q + ", " + fmt(deg[i]) + " in " + d.links.filter((l) => l[0] === i || l[1] === i).length + " links", x(i) - (c.w - 20) / (n - 1) / 2, y - 22, (c.w - 20) / (n - 1), 46); });
+  });
+
+  // { axes: [{ name, min, max }], rows: [{ name, v: [], hot? }] }   one line per item across every measure
+  kind("parallel", (c, d) => {
+    const { ink } = c, n = d.axes.length, x = (i) => 22 + i / (n - 1) * (c.w - 44), y = (i, v) => 22 + (1 - H.clamp((v - d.axes[i].min) / (d.axes[i].max - d.axes[i].min || 1))) * (c.h - 44), any = c.s.over != null || c.s.sel != null;
+    for (const pass of [0, 1]) d.rows.forEach((r) => { const on = c.on(r.name), lit = on || r.hot; if (!!lit !== !!pass) return; const pts = r.v.map((v, i) => [x(i), y(i, v)]); c.g.save(); c.g.beginPath(); c.g.rect(0, 0, c.w * c.p, c.h); c.g.clip(); c.way(pts).line(on ? ink.fg : r.hot ? ink.tension : ink.accent, on ? 2 : 1, on ? 1 : any ? 0.25 : r.hot ? 0.75 : 0.42).stroke(); c.g.restore(); c.shape(r.name, r.name + " " + r.v.map(fmt).join(" / "), pts, 7); });
+    d.axes.forEach((a, i) => { c.line(ink.strong).hair(x(i), 18, x(i), c.h - 18); const o = { a: i ? (i === n - 1 ? "right" : "center") : "left", back: true }, X = i ? (i === n - 1 ? c.w : x(i)) : 0; c.text(a.name, X, 7, { ...o, c: ink.fg2, m: c.w / n }); c.text(fmt(a.min), X, c.h - 7, o); });
+  });
+
+  // { axes: [name], max?, rows: [{ name, v: [], hot? }] }
+  kind("profile", (c, d) => {
+    const { ink } = c, n = d.axes.length, R = min(c.w / 2 - 46, c.h / 2 - 18), cx = c.w / 2, cy = c.h / 2 + 2, m = d.max || top(d.rows, (r) => top(r.v)), at = (i, r) => [cx + cos(-PI / 2 + i / n * TAU) * r, cy + sin(-PI / 2 + i / n * TAU) * r];
+    for (let k = 1; k <= 4; k++) c.way(d.axes.map((_, i) => at(i, R * k / 4)), 1).line(k === 4 ? ink.strong : ink.border).stroke(); d.axes.forEach((a, i) => { c.line(ink.border).seg(cx, cy, ...at(i, R)); const [x, y] = at(i, R + 10), s = cos(-PI / 2 + i / n * TAU); c.text(a, x, y, { a: s < -0.1 ? "right" : s > 0.1 ? "left" : "center" }); });
+    [...d.rows].sort((a, b) => (c.on(a.name) || a.hot ? 1 : 0) - (c.on(b.name) || b.hot ? 1 : 0)).forEach((r) => { const pts = r.v.map((v, i) => at(i, R * H.clamp(v / m) * c.p)), col = c.on(r.name) ? ink.fg : r.hot ? ink.tension : ink.accent; c.way(pts, 1).fill(col, r.hot || c.on(r.name) ? 0.24 : 0.1).paint(); c.line(col, r.hot || c.on(r.name) ? 1.8 : 1).stroke(); if (r.hot || c.on(r.name)) { c.fill(col); pts.forEach((p) => c.disc(p[0], p[1], 2)); } c.shape(r.name, r.name + " " + r.v.map(fmt).join(" / "), pts); });
+  });
+
+  // { root: { name, hot?, kids?: [] } }   elbows from left to right; a hot leaf lights the way back to the root
+  kind("tree", (c, d) => {
+    const { ink, g } = c, leaves = []; let deep = 0; (function walk(n, k) { deep = max(deep, k); if (n.kids && n.kids.length) n.kids.forEach((q) => walk(q, k + 1)); else leaves.push(n); })(d.root, 0);
+    const lab = min(120, c.w * 0.3), h = c.h / leaves.length, sx = (c.w - lab - 6) / (deep || 1); let li = 0; const nodes = [], hotIn = (n) => n.hot || (n.kids || []).some(hotIn), onIn = (n) => c.on(n.name) || (n.kids || []).some(onIn);
+    const place = (n, k) => { const kids = (n.kids || []).map((q) => place(q, k + 1)), o = { n, kids, x: 4 + k * sx, y: kids.length ? sum(kids, (q) => q.y) / kids.length : (li++ + 0.5) * h, hot: hotIn(n), on: onIn(n) }; nodes.push(o); return o; }; place(d.root, 0);
+    for (const pass of [0, 1]) nodes.forEach((o) => o.kids.forEach((q) => { const lit = q.hot || q.on; if (!!lit !== !!pass) return; const mx = o.x + (q.x - o.x) * 0.5; c.line(q.on ? ink.fg : q.hot ? ink.tension : ink.mid, lit ? 1.6 : 1, H.clamp(c.p * 2 - o.x / c.w)); g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(mx, o.y); g.lineTo(mx, q.y); g.lineTo(q.x, q.y); g.stroke(); }));
+    nodes.forEach((o) => { const col = o.on ? ink.fg : o.hot ? ink.tension : ink.accent; c.fill(col).box(o.x - 2, o.y - 2, 5, 5); const leaf = !o.kids.length; c.text(o.n.name, leaf ? o.x + 8 : max(0, o.x - 2), leaf ? o.y : o.y - 9, { c: o.on ? ink.fg : o.hot ? ink.tension : leaf ? ink.fg2 : ink.fg3, m: leaf ? c.w - o.x - 8 : sx * 0.9, back: !leaf }); c.hit(o.n.name, o.n.name + (o.n.v != null ? " " + o.n.v : ""), o.x - 6, o.y - max(8, h / 2), leaf ? c.w - o.x + 6 : 30, max(16, h)); });
+  });
+
+  // { poles: [{ name, x, y, q }], probe?: [x, y] }   lines run from what gives (+) to what takes (-)
+  kind("field", (c, d) => {
+    const { ink } = c, P = d.poles.map((p) => ({ ...p, X: 16 + p.x * (c.w - 32), Y: 16 + p.y * (c.h - 32) })), m = top(P, (p) => abs(p.q)) || 1, sc = 1;
+    c.line(ink.border, 1, 0.5); for (let i = 1; i < 8; i++) c.hair(c.w * i / 8, 0, c.w * i / 8, c.h).hair(0, c.h * i / 8, c.w, c.h * i / 8);
+    P.filter((p) => p.q > 0).forEach((p) => { const n = max(4, round(18 * p.q / m)); for (let k = 0; k < n; k++) { const a = TAU * (k + 0.5) / n; let x = p.X + cos(a) * 7, y = p.Y + sin(a) * 7, end = null; const pts = [[x, y]]; for (let s = 0; s < 420 * c.p && !end; s++) { let u = 0, v = 0; for (const o of P) { const dx = x - o.X, dy = y - o.Y, r2 = dx * dx + dy * dy, f = o.q / (r2 * sqrt(r2) + 1); u += dx * f; v += dy * f; if (o.q < 0 && r2 < 49) end = o; } const l = hypot(u, v) || 1; x += u / l * 3.5 * sc; y += v / l * 3.5 * sc; if (x < -60 || y < -60 || x > c.w + 60 || y > c.h + 60) break; pts.push([x, y]); } const on = c.on(p.name) || (end && c.on(end.name)); c.way(pts).line(on ? ink.fg : end && end.hot ? ink.tension : ink.accent, on ? 1.4 : 1, on ? 0.95 : 0.55).stroke(); } });
+    P.forEach((p) => { const col = p.hot ? ink.tension : p.q > 0 ? ink.fg : ink.accent, r = 4 + 5 * abs(p.q) / m; c.fill(ink.bg).disc(p.X, p.Y, r + 3); c.line(col, 1.5).ring(p.X, p.Y, r); if (p.q > 0) c.fill(col).disc(p.X, p.Y, r * 0.5); c.text(p.name + " " + signed(p.q), p.X + r + 6, p.Y, { c: p.hot ? ink.tension : ink.fg, back: true }); c.dot(p.name, p.name + " " + signed(p.q), p.X, p.Y, 13); });
+  });
+
+  H.instrument = instrument; H.kinds = kinds; H.mix = mix; H.inks = () => ink || (ink = inks()); H.fmt = fmt;
+})();

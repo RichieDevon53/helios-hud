@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en" data-palette="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cargo control</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../skills/helios-hud/assets/helios.css">
+<link rel="stylesheet" href="../skills/helios-hud/assets/instruments.css">
+<style>
+.rows td button { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.rows td button:hover { color: var(--accent); }
+.rows tbody tr { cursor: pointer; }
+#act { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: auto; }
+#act p { color: var(--fg2); max-width: 46ch; }
+fieldset { width: 100%; margin: 0; padding: 0; border: 0; display: grid; }
+legend { padding: 0 0 4px; }
+fieldset label { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; min-height: 40px; padding: 4px 8px; border-bottom: 1px solid var(--edge); cursor: pointer; }
+fieldset label:has(:checked) { background: var(--focus); }
+fieldset label.late .t { color: var(--tension); }
+input[type="radio"] { appearance: none; width: 11px; height: 11px; margin: 0; border: 1px solid var(--fg3); border-radius: 50%; }
+input[type="radio"]:checked { border: 4px solid var(--accent); }
+.note { border-left: 1px solid var(--tension); padding-left: 10px; }
+#globe { --h: 420px; }
+.wall.calm .crisis, .wall.crisis-on .calm-only { display: none; }
+@media (max-width: 1100px) { .wall .side { order: -2; } .wall .alert { order: -1; } .wall .side.alert { order: -2; } }
+@media (max-width: 640px) { #globe { --h: 320px; } }
+</style>
+</head>
+<body>
+<div class="app">
+<header class="strip"><span class="brand">Cargo control</span><a class="mono soft" href="index.html">All samples</a><span class="push"><span class="pill" id="sum" role="status"></span></span></header>
+<main>
+<div class="wall calm" id="wall">
+  <section class="inst grow w6 tall"><header><h2>In the air</h2><span class="tag">6 flights</span></header>
+    <canvas id="globe"></canvas>
+    <table class="rows"><thead><tr><th>Flight</th><th>Route</th><th class="num">To go</th><th class="num">Hold</th></tr></thead><tbody id="list"></tbody></table>
+  </section>
+
+  <section class="inst side" id="panel"><header><h2 id="name"></h2><span class="tag" id="route"></span></header>
+    <div class="reads"><div class="read big" id="temp"><span class="k">Hold temperature</span><span class="n"></span><span class="u">C</span></div><div class="read" id="limit"><span class="k">Limit</span><span class="n"></span><span class="u">C</span></div></div>
+    <p class="soft" id="load"></p>
+    <div id="act"></div>
+  </section>
+
+  <section class="inst grow calm-only"><header><h2>What is on board</h2><span class="tag">tonnes</span></header><canvas id="hold" style="--h:200px"></canvas></section>
+  <section class="inst grow crisis alert"><header><h2>Time left to act</h2><span class="tag">h:min</span></header><canvas id="clock" style="--h:120px"></canvas><p class="soft">Until the load passes 8.0 C for good. It cannot be sold after that.</p></section>
+
+  <section class="inst grow w6"><header><h2 id="tracehead">Hold temperature, last 3 hours</h2><span class="tag"></span></header><canvas id="trace" style="--h:170px"></canvas></section>
+
+  <section class="inst grow w4 calm-only"><header><h2>How close each hold is to its limit</h2><span class="tag">18 holds</span></header><canvas id="cells" style="--h:190px"></canvas></section>
+  <section class="inst grow w4 crisis"><header><h2>Time to cold storage</h2><span class="tag">line = time left</span></header><canvas id="compare" style="--h:190px"></canvas></section>
+  <section class="inst grow w4"><header><h2>Dock plan, Frankfurt</h2><span class="tag">hours from now</span></header><canvas id="dock" style="--h:190px"></canvas></section>
+  <section class="inst grow w4"><header><h2>From origin to destination</h2><span class="tag">tonnes today</span></header><canvas id="flow" style="--h:190px"></canvas></section>
+</div>
+</main>
+<footer class="strip"><span class="mono dim">Made-up flights, sped up</span><div class="push" id="pal" data-palettes></div></footer>
+</div>
+<script src="../skills/helios-hud/assets/helios.js"></script>
+<script src="../skills/helios-hud/assets/instruments.js"></script>
+<script>
+const H = Helios, $ = (id) => document.getElementById(id);
+const places = [["Jakarta", -6, 107], ["Frankfurt", 50, 9], ["Dubai", 25, 55], ["Mumbai", 19, 73], ["Nairobi", -1, 37], ["Tokyo", 36, 140], ["Sydney", -34, 151], ["Chicago", 42, -88], ["Bogota", 5, -74]].map(([name, a, b]) => ({ name, at: [a, b] }));
+const wave = (v, end) => Array.from({ length: 90 }, (_, i) => v + Math.sin(i * 0.4) * 0.18 + Math.sin(i * 1.7) * 0.1 + (end ? Math.max(0, i - 48) ** 2 / 42 ** 2 * end : 0));
+const F = [
+  { id: "HX 204", from: "Jakarta", to: "Frankfurt", done: 0.52, left: 340, limit: 8, temp: wave(4.6, 2.9), load: "Vaccines, 11 t, in hold 2. Must stay between 2 and 8 C.", cargo: [["Vaccines", 11, 1], ["Shoes", 24], ["Phones", 16], ["Fish", 9], ["Mail", 6], ["Spices", 4]] },
+  { id: "HX 118", from: "Tokyo", to: "Frankfurt", done: 0.71, left: 215, limit: 25, temp: wave(17.5), load: "Camera parts and machine tools. No cooling needed.", cargo: [["Cameras", 22], ["Tools", 31], ["Mail", 8], ["Books", 5]] },
+  { id: "HX 330", from: "Nairobi", to: "Frankfurt", done: 0.34, left: 330, limit: 6, temp: wave(3.4), load: "Cut roses, 38 t. Best below 6 C.", cargo: [["Roses", 38], ["Beans", 12], ["Avocado", 9]] },
+  { id: "HX 415", from: "Bogota", to: "Chicago", done: 0.63, left: 140, limit: 6, temp: wave(3.9), load: "Cut flowers and coffee samples.", cargo: [["Flowers", 29], ["Coffee", 14], ["Mail", 3]] },
+  { id: "HX 507", from: "Sydney", to: "Dubai", done: 0.28, left: 610, limit: 4, temp: wave(1.2), load: "Chilled lamb, 41 t. Must stay below 4 C.", cargo: [["Lamb", 41], ["Wine", 13], ["Wool", 11]] },
+  { id: "HX 622", from: "Chicago", to: "Tokyo", done: 0.45, left: 420, limit: 25, temp: wave(18.4), load: "Aircraft parts. No cooling needed.", cargo: [["Parts", 33], ["Seeds", 12], ["Mail", 9]] },
+];
+const choices = [
+  { id: "stay", name: "Carry on to Frankfurt", short: "Frankfurt", min: 340, done: "" },
+  { id: "mumbai", name: "Land in Mumbai", short: "Mumbai", min: 35, to: "Mumbai", dock: 0, done: "Mumbai has cold storage for 20 t. The load is on its way there." },
+  { id: "dubai", name: "Land in Dubai", short: "Dubai", min: 75, to: "Dubai", done: "Dubai has cold storage at the gate. The load is on its way there." },
+];
+let sel = "HX 204", mode = "watch", pick = null, left = 100, was = "graphite", result = "", heat = "";
+const by = (id) => F.find((f) => f.id === id), now = (f) => f.temp[f.temp.length - 1], hm = (m) => { m = Math.max(0, Math.round(m)); return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0"); };
+const warm = (f) => now(f) > f.limit - 1.2, choose = (id) => { sel = id; draw(); };
+
+const routes = () => F.map((f) => ({ name: f.id, from: f.from, to: f.to, done: f.done, hot: warm(f) }));
+const globe = H.instrument($("globe"), "globe", { lat: 18, lon: 70, places, routes: routes() }, { onPick: choose, selected: sel });
+const trace = H.instrument($("trace"), "trace", { v: by(sel).temp, limit: 8, min: 2 });
+const hold = H.instrument($("hold"), "treemap", { items: [] }), clock = H.instrument($("clock"), "segments", { text: "1:40" }), compare = H.instrument($("compare"), "bullet", { rows: [] });
+const cells = H.instrument($("cells"), "cells", { items: [] }, { onPick: (n) => choose(F[Math.floor((parseInt(n.slice(1), 10) - 1) / 3)].id) });
+const dock = H.instrument($("dock"), "gantt", { tasks: [], from: 0, to: 9, now: 0 });
+const flow = H.instrument($("flow"), "sankey", { from: [], to: [], links: [] });
+
+F.forEach((f) => { const tr = document.createElement("tr"); tr.dataset.id = f.id; tr.innerHTML = "<td><button type='button'></button></td><td></td><td class='num'></td><td class='num'></td>"; tr.querySelector("button").textContent = f.id; tr.onclick = () => choose(f.id); $("list").append(tr); });
+
+function tick() { // numbers that move on their own
+  const f = by(sel), hot = F.filter(warm).map((q) => q.id).join(); if (hot !== heat) { heat = hot; return draw(); } [...$("list").children].forEach((tr) => { const q = by(tr.dataset.id), td = tr.children; tr.className = warm(q) ? "bad" : ""; tr.setAttribute("aria-selected", String(q.id === sel)); td[1].textContent = q.from + " > " + q.to; td[2].textContent = hm(q.left); td[3].textContent = now(q).toFixed(1) + " C"; });
+  $("temp").querySelector(".n").textContent = now(f).toFixed(1); $("temp").className = "read big" + (warm(f) ? " bad" : "");
+  trace.set({ v: f.temp.slice(), limit: f.limit, min: f.limit > 20 ? 14 : 0, unit: " C", x: ["-3 h", "-1.5 h", "now"] }, { jump: true });
+  const T = F.flatMap((q, i) => [0, 1, 2].map((k) => { const v = now(q) - (k === 1 ? 0 : 0.9 + k * 0.4), hot = k === 1 && warm(q); return { name: "H" + String(i * 3 + k + 1).padStart(2, "0"), v: Math.min(1, Math.max(0.08, v / q.limit)), state: hot ? "low" : "ok" }; }));
+  cells.set({ cols: 6, items: T }, { jump: true }); globe.set({ lat: 18, lon: 70, places, routes: routes() }, { jump: true });
+  if (mode === "open") { clock.set({ text: hm(left), hot: left < 45 }, { jump: true }); compare.set(rows(), { jump: true }); late(); }
+  const n = F.filter(warm).length; $("sum").textContent = mode === "open" ? "Incident open" : n ? n + " hold too warm" : "All holds cold"; $("sum").className = "pill" + (n || mode === "open" ? " bad" : "");
+}
+const rows = () => ({ unit: " min", rows: choices.map((c) => ({ name: c.short, v: c.min, target: Math.round(left), hot: c.min > left })) });
+function late() { document.querySelectorAll("#act label").forEach((l, i) => { const bad = choices[i].min > left; l.classList.toggle("late", bad); l.querySelector(".t").textContent = hm(choices[i].min) + (bad ? " too late" : ""); }); }
+
+function draw() {
+  const f = by(sel); globe.select(sel); $("name").textContent = f.id; $("route").textContent = f.from + " > " + f.to; $("limit").querySelector(".n").textContent = f.limit; $("load").textContent = f.load; $("tracehead").textContent = f.id + ", last 3 hours";
+  $("panel").classList.toggle("alert", warm(f)); $("wall").className = "wall " + (mode === "open" ? "crisis-on" : "calm");
+  hold.set({ unit: " t", items: f.cargo.map(([name, v, hot]) => ({ name, v, hot: !!hot && warm(f) })) });
+  const x = by("HX 204"), here = x.to === "Frankfurt";
+  dock.set({ from: 0, to: 9, now: 0.4, x: ["0", "3", "6", "9"], tasks: [["Bay 1, HX 118", 3.6, 5.2], here ? ["Bay 2, HX 204", 5.7, 7.6, 1] : ["Bay 2, free", 5.7, 7.6], ["Bay 3, HX 330", 5.5, 7.4], ["Trucks out", 5.2, 8.8]].map(([name, a, b, hot]) => ({ name, a, b, done: 0, hot: !!hot && warm(x) })) });
+  const from = [...new Set(F.map((q) => q.from))], to = [...new Set(F.map((q) => q.to))]; flow.set({ unit: " t", from, to, links: F.map((q) => [from.indexOf(q.from), to.indexOf(q.to), q.cargo.reduce((t, c) => t + c[1], 0)]) });
+  act(f); tick();
+}
+function act(f) {
+  const box = $("act"); box.replaceChildren(); const add = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; box.append(e); return e; };
+  if (f.id !== "HX 204") { if (mode === "open") { const b = add("button", "Back to HX 204", "btn main"); b.type = "button"; b.onclick = () => choose("HX 204"); } else add("p", "Nothing to do. This hold is inside its limit."); return; }
+  if (mode === "done") { add("p", result, "note"); return; }
+  if (mode === "watch") { add("p", "Hold 2 has warmed for 80 minutes. The cooler stopped and will not restart.", "note"); const b = add("button", "Open incident", "btn main"); b.type = "button"; b.onclick = open; return; }
+  const set = document.createElement("fieldset"); set.innerHTML = "<legend class='cap'>Where should it land?</legend>";
+  choices.forEach((c) => { const l = document.createElement("label"); l.innerHTML = "<input type='radio' name='go'><span></span><span class='mono t'></span>"; l.children[0].value = c.id; l.children[0].checked = pick === c.id; l.children[1].textContent = c.name; l.children[0].onchange = () => { pick = c.id; ready(); }; set.append(l); });
+  box.append(set); const send = add("button", "Send to the crew", "btn main"); send.type = "button"; send.onclick = decide; late(); ready();
+  function ready() { const c = choices.find((q) => q.id === pick); send.disabled = !c || c.min > left; send.textContent = c && c.min > left ? "Too late for the load" : "Send to the crew"; compare.select(c ? c.short : null); }
+}
+function open() { was = document.documentElement.dataset.palette; mode = "open"; pick = null; sel = "HX 204"; H.use("redline"); $("pal").hidden = true; draw(); document.querySelector("#act input").focus(); }
+function decide() {
+  const c = choices.find((q) => q.id === pick), f = by("HX 204"); if (!c || c.min > left) return;
+  f.from = "Jakarta"; f.to = c.to; f.left = c.min; f.done = 0.8; result = c.done; mode = "done"; f.load = "Vaccines, 11 t, in hold 2. The crew has moved cold packs around them.";
+  H.use(was); $("pal").hidden = false; draw(); const n = $("name"); n.tabIndex = -1; n.focus();
+}
+setInterval(() => {
+  F.forEach((f) => { const v = now(f), fix = f.id === "HX 204", next = fix ? (mode === "done" ? v + (4.8 - v) * 0.07 : Math.min(7.95, v + 0.006)) : v + (Math.random() - 0.5) * 0.12 + (f.temp[0] - v) * 0.05; f.temp.push(next); f.temp.shift(); f.left = Math.max(1, f.left - 0.1); f.done = Math.min(0.99, f.done + 0.0002); });
+  if (mode === "open") left = Math.max(0, left - 0.2); tick();
+}, 1000);
+draw();
+</script>
+</body>
+</html>

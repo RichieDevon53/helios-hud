@@ -12,7 +12,7 @@
   const jobs = [];
   let running = false, last = 0;
   function frame(t) {
-    const dt = Math.min(0.05, (t - last) / 1000);
+    const dt = clamp((t - last) / 1000, 0, 0.05); // the first frame can carry a time before wake()
     last = t; running = false;
     let busy = false;
     for (const f of jobs) if (f(dt, t)) busy = true;
@@ -22,14 +22,15 @@
   function loop(f) { jobs.push(f); wake(); }
 
   /* ---- palettes ---- */
-  const names = { oblivion: "Oblivion", elite: "Elite", nasa: "NASA" };
+  const names = { oblivion: "Oblivion", elite: "Elite", nasa: "NASA", graphite: "Graphite" };
+  const states = { redline: 1 }; // whole-screen states: set by the app, never offered as a choice or remembered
   let cache = {};
   const color = (n) => cache[n] || (cache[n] = getComputedStyle(root).getPropertyValue("--" + n).trim());
   const watchers = [];
-  function use(key) {
-    if (!names[key]) key = "oblivion";
+  function use(key, keep) {
+    if (!names[key] && !states[key]) key = "oblivion";
     root.dataset.palette = key; cache = {};
-    try { localStorage.setItem("helios-palette", key); } catch (e) { /* private window */ }
+    if (keep && names[key]) try { localStorage.setItem("helios-palette", key); } catch (e) { /* private window */ }
     document.querySelectorAll("[data-pick]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pick === key)));
     watchers.forEach((f) => f()); wake();
   }
@@ -37,7 +38,7 @@
     box.classList.add("choice"); box.setAttribute("role", "group"); box.setAttribute("aria-label", "Palette");
     for (const k in names) {
       const b = document.createElement("button");
-      b.type = "button"; b.textContent = names[k]; b.dataset.pick = k; b.onclick = () => use(k); box.append(b);
+      b.type = "button"; b.textContent = names[k]; b.dataset.pick = k; b.setAttribute("aria-pressed", String(root.dataset.palette === k)); b.onclick = () => use(k, true); box.append(b);
     }
   }
 
@@ -165,7 +166,7 @@
   const pick = new URLSearchParams(location.search).get("palette");
   let saved = null; try { saved = localStorage.getItem("helios-palette"); } catch (e) { /* private window */ }
   document.querySelectorAll("[data-palettes]").forEach(palettes);
-  use(pick || saved || "oblivion");
+  use(pick || saved || root.dataset.palette || "oblivion");
   document.querySelectorAll("canvas.field").forEach(field);
-  window.Helios = { still, clamp, ease, near, wake, loop, color, use, onPalette: (f) => watchers.push(f), print, glyph, fit, fisheye };
+  window.Helios = { still, clamp, ease, near, wake, loop, color, use, palettes, onPalette: (f) => watchers.push(f), print, glyph, fit, fisheye };
 })();

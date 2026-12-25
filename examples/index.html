@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Helios HUD samples</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="helios.css">
+<link rel="stylesheet" href="../skills/helios-hud/assets/helios.css">
 <style>
 .wrap { max-width: 720px; margin: 0 auto; padding: clamp(32px, 9vh, 96px) 16px 48px; }
 .lead { margin: 8px 0 32px; max-width: 56ch; }
@@ -25,19 +25,21 @@
 <main>
 <canvas class="field" aria-hidden="true"></canvas>
 <div class="wrap">
-  <h1 id="title" class="clear">Four screens, one instrument panel</h1>
+  <h1 id="title" class="clear">Six screens, one instrument panel</h1>
   <p class="soft lead clear">Each sample is a plain HTML file. Pick a palette below and it follows you into every one.</p>
   <nav id="list" aria-label="Samples">
-    <a href="agents.html"><span class="mono n">01</span><b>Agent deck</b><span class="mono dim kind">monitor</span><span class="more soft">Watch coding agents work, follow their plan, and answer the one that is stuck.</span></a>
-    <a href="greenhouse.html"><span class="mono n">02</span><b>Greenhouse</b><span class="mono dim kind">operate</span><span class="more soft">Six beds, a day of soil readings, and a valve you can open before the basil dries out.</span></a>
-    <a href="sequencer.html"><span class="mono n">03</span><b>Step sequencer</b><span class="mono dim kind">play</span><span class="more soft">A drum machine that makes sound. The scope and level meters read the actual signal.</span></a>
-    <a href="telescope.html"><span class="mono n">04</span><b>Telescope setup</b><span class="mono dim kind">configure</span><span class="more soft">A settings form with live validation and a field of view worked out from your lens.</span></a>
+    <a href="instruments.html"><span class="mono n">01</span><b>Instruments</b><span class="mono dim kind">40 parts</span><span class="more soft">Every chart, map and meter in the kit, sorted by the question it answers. Copy the code of any of them.</span></a>
+    <a href="cargo.html"><span class="mono n">02</span><b>Cargo control</b><span class="mono dim kind">decide</span><span class="more soft">A hold full of vaccines is warming up at 11 km. Open the incident and pick where to land.</span></a>
+    <a href="agents.html"><span class="mono n">03</span><b>Agent deck</b><span class="mono dim kind">monitor</span><span class="more soft">Watch coding agents work, follow their plan, and answer the one that is stuck.</span></a>
+    <a href="greenhouse.html"><span class="mono n">04</span><b>Greenhouse</b><span class="mono dim kind">operate</span><span class="more soft">Six beds, a day of soil readings, and a valve you can open before the basil dries out.</span></a>
+    <a href="sequencer.html"><span class="mono n">05</span><b>Step sequencer</b><span class="mono dim kind">play</span><span class="more soft">A drum machine that makes sound. The scope and level meters read the actual signal.</span></a>
+    <a href="telescope.html"><span class="mono n">06</span><b>Telescope setup</b><span class="mono dim kind">configure</span><span class="more soft">A settings form with live validation and a field of view worked out from your lens.</span></a>
   </nav>
 </div>
 </main>
 <footer class="strip"><span class="mono dim">Pick a sample</span><div class="push" data-palettes></div></footer>
 </div>
-<script src="helios.js"></script>
+<script src="../skills/helios-hud/assets/helios.js"></script>
 <script>
 const H = Helios, list = document.getElementById("list");
 let shown = 0;

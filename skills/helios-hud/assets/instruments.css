@@ -1,0 +1,49 @@
+/* Helios instruments: the wall, its panels and the DOM parts around each drawing. Needs helios.css. */
+.wall { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; padding: 12px; align-items: stretch; }
+.wall > * { grid-column: span 3; }
+.wall > .w2 { grid-column: span 2; } .wall > .w4 { grid-column: span 4; } .wall > .w5 { grid-column: span 5; }
+.wall > .w6 { grid-column: span 6; } .wall > .w8 { grid-column: span 8; } .wall > .w9 { grid-column: span 9; } .wall > .w12 { grid-column: span 12; }
+.wall > .tall { grid-row: span 2; }
+
+/* Panel: no box. Four corner legs and a title line hold it together. */
+.inst { --leg: var(--strong); position: relative; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 12px; background:
+  linear-gradient(var(--leg) 0 0) 0 0 / 8px 1px, linear-gradient(var(--leg) 0 0) 0 0 / 1px 8px,
+  linear-gradient(var(--leg) 0 0) 100% 0 / 8px 1px, linear-gradient(var(--leg) 0 0) 100% 0 / 1px 8px,
+  linear-gradient(var(--leg) 0 0) 0 100% / 8px 1px, linear-gradient(var(--leg) 0 0) 0 100% / 1px 8px,
+  linear-gradient(var(--leg) 0 0) 100% 100% / 8px 1px, linear-gradient(var(--leg) 0 0) 100% 100% / 1px 8px, var(--bg); background-repeat: no-repeat; }
+.inst.alert { --leg: var(--tension); }
+.inst > header { display: flex; align-items: baseline; gap: 12px; min-height: 18px; }
+.inst > header h2, .inst > header h3 { margin: 0; flex: none; max-width: 62%; font: 600 11px/18px "IBM Plex Mono", Consolas, monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inst > header .tag { margin-left: auto; min-width: 0; font: 400 11px/18px "IBM Plex Mono", Consolas, monospace; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inst > header .tag.live { color: var(--fg); }
+.inst canvas { display: block; width: 100%; height: var(--h, 180px); touch-action: pan-y; }
+.inst canvas.pick { cursor: crosshair; }
+.inst.grow canvas { flex: 1 1 var(--h, 180px); height: auto; min-height: var(--h, 180px); }
+
+/* Readout: a thin number, its unit, and a label above. The number is the loudest text in the panel. */
+.reads { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.read { min-width: 0; }
+.read .k { display: block; font: 400 11px/16px "IBM Plex Mono", Consolas, monospace; color: var(--fg3); }
+.read .n { font: 300 30px/34px "Space Grotesk", "Segoe UI Light", sans-serif; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.read .u { margin-left: 4px; font: 400 12px/16px "IBM Plex Mono", Consolas, monospace; color: var(--fg3); }
+.read.big .n { font-size: 48px; line-height: 50px; }
+.read.bad .n, .read.bad .u { color: var(--tension); }
+
+/* Rows: the small table that sits under a drawing. */
+table.rows { width: 100%; border-collapse: collapse; font: 400 12px/18px "IBM Plex Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
+.rows th { padding: 0 8px 4px 0; text-align: left; font-weight: 400; font-size: 11px; color: var(--fg3); border-bottom: 1px solid var(--border); }
+.rows td { padding: 5px 8px 5px 0; color: var(--fg2); border-bottom: 1px solid var(--edge); }
+.rows .num { text-align: right; } .rows tr > :last-child { padding-right: 0; }
+.rows tr.bad td { color: var(--tension); }
+.rows tr[aria-selected="true"] td { color: var(--fg); background: var(--focus); }
+
+/* Sequence: steps in order. The current one is filled. */
+.seq { display: grid; }
+.seq li { display: flex; gap: 10px; align-items: center; min-height: 30px; padding: 4px 8px; border-bottom: 1px solid var(--edge); color: var(--fg3); font: 400 12px/18px "IBM Plex Mono", Consolas, monospace; }
+.seq .done { color: var(--fg2); } .seq .done .glyph { color: var(--accent); }
+.seq .now { color: var(--invert); background: var(--accent); border-color: var(--accent); }
+.seq .bad { color: var(--invert); background: var(--tension); border-color: var(--tension); }
+.seq time { margin-left: auto; }
+
+@media (max-width: 1100px) { .wall > *, .wall > .w2, .wall > .w4, .wall > .w5 { grid-column: span 6; } .wall > .w8, .wall > .w9, .wall > .w6 { grid-column: span 12; } }
+@media (max-width: 640px) { .wall { padding: 8px; gap: 8px; } .wall > *, .wall > [class] { grid-column: 1 / -1; } }
