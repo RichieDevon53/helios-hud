@@ -70,6 +70,27 @@ To try them, clone the repo and open `examples/index.html`:
 git clone https://github.com/RichieDevon53/helios-hud.git
 ```
 
+## On the desktop: Vizor
+
+[Vizor](https://github.com/RichieDevon53/Vizor) is a Windows tray app in this style, drawn in C# with GDI+. It shows what your coding agents are doing and has a separate window for breaks. The screenshots use sample data.
+
+![The Vizor widget: sessions, meeting notes and jobs](docs/vizor-widget.png)
+
+The same widget in Oblivion, Elite and NASA:
+
+![The Vizor widget in three palettes](docs/vizor-palettes.png)
+
+| | |
+|---|---|
+| ![Orbit](docs/vizor-orbit.png) | ![Bridge](docs/vizor-bridge.png) |
+| **Orbit**. Sessions are planets, subagents are ships, and a red planet needs you. | **Bridge**. All sessions on one table, with the task queue as rockets. |
+| ![City](docs/vizor-city.png) | ![Pet](docs/vizor-pet.png) |
+| **City**. One session from the inside: buildings are changed files, the road is the to-do list. | **Pet**. Inky the octopus works at his station, one arm per busy session. |
+| ![Music in Oblivion](docs/vizor-music.png) | ![Music in Elite](docs/vizor-horizon.png) |
+| **Music, sonar view**, in Oblivion. | **Music, horizon view**, in Elite. |
+| ![Chess](docs/vizor-chess.png) | ![Mines](docs/vizor-mines.png) |
+| **Chess**, in Elite. It shows what the engine would have played. | **Mines**, in NASA. Play it yourself or watch the solver. |
+
 ## Palettes
 
 | Palette | Accent | Alert | Corners |
